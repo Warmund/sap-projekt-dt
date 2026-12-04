@@ -138,4 +138,6 @@ npx playwright install chromium
 npm test
 ```
 
-Der Browser-Test startet selbst einen lokalen Entwicklungsserver und prüft den Anwendungstitel im Header, die leere Inhaltsfläche und Laufzeitfehler. Für einen Produktionsstart nach dem Build: `npm start`. Unter Windows kann bei gesperrten PowerShell-Skripten `npm.cmd` beziehungsweise `npx.cmd` verwendet werden.
+Lokal startet Playwright einen Entwicklungsserver und prüft die Login-Seite, geschützte Registerlinks und die Sprachwahl. Wenn `DATABASE_URL` auf eine separate lokale Testdatenbank zeigt, lassen sich auch die Tests für Anmeldung, Register und Abmeldung ausführen. Dafür zuerst `npx prisma migrate deploy` und `npm run import:customers -- tests/fixtures/customers.csv` ausführen und beim Testlauf `RUN_REGISTER_E2E=1` setzen. `BETTER_AUTH_URL` muss dabei auf `http://127.0.0.1:3000` zeigen.
+
+GitHub Actions führt die gesamte Suite nach jedem Branch-Push gegen den Produktionsbuild aus. Der Job erstellt seine PostgreSQL-Datenbank für jeden Lauf neu und verwendet dieselbe synthetische CSV. Bei einem Fehler stehen die Playwright-Testartefakte im Workflow-Lauf bereit. Unter Windows kann bei gesperrten PowerShell-Skripten `npm.cmd` beziehungsweise `npx.cmd` verwendet werden.

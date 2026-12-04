@@ -2,6 +2,21 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
+test("rejects invalid credentials and keeps the register protected", async ({ page }) => {
+  test.skip(process.env.RUN_REGISTER_E2E !== "1", "Requires the migrated database.");
+  await page.goto("/login");
+  await page.getByLabel("Benutzername").fill("smoke_unknown");
+  await page.getByLabel("Passwort", { exact: true }).fill(randomUUID());
+  const authResponse = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/auth/sign-in/username");
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  expect((await authResponse).status()).toBe(401);
+  await expect(page.locator("form").getByRole("alert")).toContainText("Bitte überprüfe deine Zugangsdaten.");
+
+  await page.goto("/?view=rg-register");
+  await expect(page).toHaveURL("/login");
+});
+
 test("authenticated register uses imported database rows after reload", async ({ page }) => {
   test.skip(process.env.RUN_REGISTER_E2E !== "1", "Requires the migrated database and a temporary login.");
   test.setTimeout(120_000);
@@ -57,6 +72,13 @@ test("authenticated register uses imported database rows after reload", async ({
     await page.getByRole("tab", { name: "Länder-Kontakte" }).click();
     await expect(page.getByText("Noch nicht geprüft", { exact: true }).first()).toBeVisible();
     expect(errors).toEqual([]);
+
+    await page.locator("ui5-shellbar [data-profile-btn]").click();
+    await page.getByRole("button", { name: "Abmelden", exact: true }).click();
+    await expect(page).toHaveURL("/login");
+    await page.goto("/");
+    await expect(page).toHaveURL("/login");
+    await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
   } finally {
     fixture("cleanup");
   }

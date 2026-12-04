@@ -1,0 +1,3 @@
+Customer Name,ERP#,CRM,Country,Region,ETS Category,Date of blocking,Comment,SPL,SR,Cloud,RU IT consultancy BAN,Ukraine Crisis
+Playwright Cloud Testkunde,99000001,99000011,Germany,EMEA,ETS3,01.12.2026,Synthetic E2E fixture,Yes,Yes,Yes,No,No
+Playwright Testkunde,99000002,99000012,Austria,EMEA,ETS4,02.12.2026,Synthetic E2E fixture,Yes,No,No,No,No

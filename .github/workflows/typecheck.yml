@@ -1,8 +1,8 @@
-name: Typecheck und Lint
+name: Typecheck, Lint und E2E
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
 
 permissions:
   contents: read
@@ -20,3 +20,43 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npm run lint
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: register_e2e
+          POSTGRES_PASSWORD: playwright
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d register_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:playwright@127.0.0.1:5432/register_e2e
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      BETTER_AUTH_SECRET: playwright-only-local-runner-secret-7k2v9x
+      RUN_REGISTER_E2E: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx prisma migrate deploy
+      - run: npm run import:customers -- tests/fixtures/customers.csv
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7

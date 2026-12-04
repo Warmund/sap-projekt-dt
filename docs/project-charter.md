@@ -4,12 +4,19 @@
 
 **Author:** Projektteam der Frankfurt University of Applied Sciences
 
-**Status:** Arbeitsstand, 20.11.2026
+**Status:** Arbeitsstand, 01.12.2026
 
 ## Change log
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 04.12.2026 | Projektstatus für jedes Issue verbindlich gemacht und zeitnahes Schließen nach Lieferung des Kernumfangs vereinbart. | 5.24 |
+| Agent | 04.12.2026 | Push-Workflow um Playwright-E2E-Tests mit isolierter PostgreSQL-Datenbank und synthetischen Testdaten ergänzt. UI5-Ausnahme beim Wechsel zur Login-Seite als offenen Befund erfasst ([#58](https://github.com/Warmund/sap-projekt-dt/issues/58)). | 5.23 |
+| Agent | 01.12.2026 | Technische Deployment-Ansicht mit Demo-Hosting und vorgesehenen SAP-Anbindungen ergänzt. | 5.22 |
+| Agent | 01.12.2026 | C4-Codesicht für die Ableitung des Fallstatus aus Freigabe und Sperrschritten ergänzt. | 5.21 |
+| Agent | 01.12.2026 | Container der Sollarchitektur und Komponenten der Registeranwendung in einer separaten C4-Datei dokumentiert. | 5.20 |
+| Agent | 01.12.2026 | C4-Systemkontext als Sollarchitektur mit externen Datenquellen und Zielsystemen festgelegt. | 5.19 |
+| Agent | 01.12.2026 | C4 als Modell für die Architekturdiagramme gewählt und den Systemkontext des MVP in Draw.io ergänzt. | 5.18 |
 | Agent | 26.11.2026 | GitHub-Issue für jede größere Umsetzung und Schließen aller erledigten Issues vereinbart. | 5.17 |
 | Agent | 20.11.2026 | Aus GTS übernommene Sanktionslisten können vor dem Anlegen manuell angepasst werden. | 5.16 |
 | Agent | 20.11.2026 | Kundenansicht in Sperrablauf und Stammdaten aufgeteilt. Tags lassen sich bei der Erfassung und in den Stammdaten auswählen und anlegen. | 5.15 |
@@ -117,6 +124,12 @@ Quantitative Zielwerte für Zeitersparnis, Datenqualität oder Kostenreduktion s
 
 ### 1.3 Other Success Criteria
 
+- Die [Container- und Komponentenansichten](architektur-soll-ebene-2-3.drawio) zeigen den Aufbau des Registers und vertiefen die Registeranwendung.
+- Die [Codesicht der Workflow-Regeln](architektur-soll-ebene-4.drawio) erläutert, wie sich aus den einzelnen Sperrschritten der Fallstatus ergibt.
+- Die [technische Architektur](technische-architektur.svg) zeigt die Laufzeitumgebungen, Datenverbindungen und vorgesehenen SAP-Anbindungen.
+
+- Der [C4-Systemkontext der Sollarchitektur](architektur-mvp.drawio) zeigt Fachrollen, externe Datenquellen und die vorgesehenen Schnittstellen für Sperrmaßnahmen, Identität und Benachrichtigungen. Die konkreten Quellsysteme für Tenant- und Kontaktdaten sind mit SAP zu klären.
+
 - Der MVP vermittelt ein SAP-nahes und für die Abschlusspräsentation verständliches Zielbild.
 - Export Control und beteiligte Teams können Zuständigkeiten und Bearbeitungsstände nachvollziehen.
 - Nicht implementierte produktive Integrationen sind klar von der demonstrierten Lösung abgegrenzt.
@@ -133,7 +146,7 @@ Quantitative Zielwerte für Zeitersparnis, Datenqualität oder Kostenreduktion s
 - Die Oberfläche des MVP ist auf Deutsch und Englisch verfügbar. Die Sprachwahl gilt pro Browser und ist auch vor der Anmeldung verfügbar.
 - Für den MVP ist eine individuelle App-Anmeldung mit Benutzername und Passwort, Better Auth und einer SAP-nah gestalteten Login-Oberfläche mit SAP-Logo und responsiver Anmeldekarte vorgesehen. Ein deaktivierter SSO-Button dient als sichtbarer Platzhalter ohne Funktion. Echtes SAP-SSO bleibt eine spätere Integrationsmöglichkeit.
 - Home und die persönliche Todo-App sind entfernt. Das Register-Dashboard ist Startansicht und oberster Navigationseintrag; ein Klick auf das Logo führt ebenfalls dorthin. Fachliche Sperrschritte bleiben Bestandteil des Registers.
-- GitHub Actions prüft TypeScript und ESLint bei Push auf `main`. Deployments erfolgen unabhängig davon über die bestehende Vercel-GitHub-Integration mit `Warmund/sap-projekt-dt`: `main` nach Production, andere Branches als Preview. Die separate Deployment-Action wurde entfernt und `git.deploymentEnabled` wieder aktiviert. Die dafür zuvor angelegten GitHub-Secrets werden nicht mehr benötigt.
+- GitHub Actions prüft TypeScript, ESLint und die Browserabläufe mit Playwright bei jedem Branch-Push. Der Playwright-Job startet den Next.js-Produktionsbuild mit einer eigenen PostgreSQL-Datenbank und synthetischen Importdaten. Deployments erfolgen unabhängig davon über die bestehende Vercel-GitHub-Integration mit `Warmund/sap-projekt-dt`: `main` nach Production, andere Branches als Preview. Die separate Deployment-Action wurde entfernt und `git.deploymentEnabled` wieder aktiviert. Die dafür zuvor angelegten GitHub-Secrets werden nicht mehr benötigt.
 - Alle angemeldeten Nutzer können das Register und die Nutzerliste lesen. Die Gruppe Export Kontrolle darf Daten, Prozessschritte und Zugänge verwalten. Display only hat ausschließlich Lesezugriff. SCG (Support Compliance Group) kann zusätzlich IRDP und BCP unter Partner Teams bestätigen.
 - Bestehende technische Admin-Zugänge behalten ihre Rechte als Export Kontrolle. Bisherigen Standardzugängen wird Display only zugeordnet.
 - Die Demo wird direkt auf Vercel mit extern verwaltetem PostgreSQL geplant. Eine Neon-Ressource im kostenlosen Tarif wurde mit dem Vercel-Projekt `project-dt-sap` und der lokalen Entwicklung verbunden; die Better-Auth-Migration wurde angewendet. Entwicklung und Demo nutzen eine einzige gemeinsame Datenbank; Schemaänderungen und Resets werden im Team abgestimmt.
@@ -177,6 +190,7 @@ Schätzungen zu monetärem Nutzen, Projektkosten und späteren Betriebskosten li
 | Hostingentscheidung steht aus | Späte technische Anpassungen, Kosten oder Betriebsaufwand |
 | Patchstand der von Vercel verwalteten Node.js-24-Runtime noch nicht verifiziert | Sicherheitskorrekturen in Produktion nach dem nächsten Deployment anhand der Runtime-Version prüfen |
 | Build meldet bekannte Sicherheitslücke der installierten Next.js-Version 16.4.3 | Sicherheitsupdate der Framework-Version prüfen und gesondert durchführen |
+| Beim Wechsel zur Login-Seite nach der Abmeldung trat im Browser-Test eine UI5-Label-Ausnahme auf | Die Abmeldung greift. Ursache der Ausnahme beim Seitenwechsel bleibt zu prüfen. |
 | CRM-ID aus CSV ist noch nicht fachlich als GTS-BP-ID bestätigt; Freigaben, konkrete Listen und Tenant-Daten fehlen | Zuordnung und fehlende Informationen mit SAP prüfen; importierte Fälle bleiben zur Prüfung, Cloud-Abschluss ohne Tenants ist gesperrt |
 | Repository wird von Vercel als öffentlich gemeldet; spätere Umstellung auf privat würde die Hobby-Autorenbeschränkung wieder relevant machen | Sichtbarkeit bewusst verwalten; ausschließlich synthetische Mock-Daten und keine Secrets im Repository |
 | Softwareentwicklung hat noch nicht begonnen | Terminrisiko für Implementierung, Test und Dokumentation bis Ende Januar |
@@ -253,7 +267,7 @@ Belastbare FTE-Angaben und Einsatzzeiträume liegen nicht vor.
 
 - Zentrale konsolidierte Informationsbasis ist `docs/projektkonzept.md`.
 - GitHub Issues im Repository `patrick-pag/sap-projekt-dt` dienen als Issue- und Spezifikationsablage.
-- Jede größere Umsetzung wird vor Beginn in einem GitHub-Issue erfasst. Erledigte Issues werden bei Abschluss geschlossen, bei Umsetzung per Pull Request nach dessen Merge. Details stehen in [der Anleitung zum Issue-Tracker](agents/issue-tracker.md).
+- Jede größere Umsetzung wird vor Beginn in einem GitHub-Issue erfasst. Der Status im GitHub-Projekt folgt dem Arbeitsstand. Sobald der Kernumfang geliefert und der Großteil der Arbeit erledigt ist, wird das Issue geschlossen und auf **Done** gesetzt. Offene Restpunkte werden im Abschluss oder als Folge-Issue festgehalten. Details stehen in [der Anleitung zum Issue-Tracker](agents/issue-tracker.md).
 - Das GitHub-Projekt `patrick-pag/projects/1` ist die operative PI-/Sprint-Planung: PI 1 enthält die sechs Sprints SPR-01 bis SPR-06. Einträge, die in SAP-Calls fachlich geklärt werden müssen, tragen das Label `fachliche-frage`.
 - Ausführliche technische Planung bleibt in `docs/infrastructure.md` dokumentiert.
 - Hostingoptionen und Preisstände sind in `docs/research/hosting-mvp-2026-10-25.md` dokumentiert.

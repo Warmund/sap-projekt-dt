@@ -8,7 +8,7 @@
 
 ### Issue tracker
 
-Follow the [issue tracker workflow](docs/agents/issue-tracker.md) before starting substantial work and when completing any work tracked by an issue.
+Follow the [issue tracker workflow](docs/agents/issue-tracker.md) when planning, starting, reviewing, or closing issue work. Keep the GitHub Project status current and close issues once the core work is delivered.
 
 ### Triage labels
 

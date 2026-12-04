@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1780" height="1070" viewBox="0 0 1780 1070"><title>Technische Gesamtarchitektur des Blocked BP Register</title><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="7" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="#516B80"/></marker></defs><rect width="100%" height="100%" fill="white"/><g font-family="Arial, sans-serif">
+<text x="40" y="54" fill="#08427B" font-size="42" font-weight="700">Blocked BP Register</text>
+<text x="42" y="91" fill="#183653" font-size="23" font-weight="400">Technische Gesamtarchitektur   /   Anwendung, Datenhaltung und Betrieb</text>
+<rect x="36" y="145" width="306" height="500" rx="12" fill="#F6F9FC" stroke="#96ABBF" stroke-width="1.5"/>
+<rect x="419" y="145" width="880" height="500" rx="12" fill="#F8FBFF" stroke="#438DD5" stroke-width="1.5"/>
+<rect x="1374" y="145" width="365" height="500" rx="12" fill="#F6F9FC" stroke="#96ABBF" stroke-width="1.5"/>
+<text x="58" y="188" fill="#08427B" font-size="30" font-weight="700">Browser</text>
+<text x="58" y="217" fill="#183653" font-size="18" font-weight="400">React 19 · UI5 für React</text>
+<text x="442" y="188" fill="#08427B" font-size="30" font-weight="700">Vercel Functions</text>
+<text x="442" y="217" fill="#183653" font-size="18" font-weight="400">Next.js 16 · App Router · Node.js 24</text>
+<text x="1398" y="188" fill="#08427B" font-size="30" font-weight="700">Neon</text>
+<text x="1398" y="217" fill="#183653" font-size="18" font-weight="400">Verwaltete PostgreSQL-Datenbank</text>
+<rect x="56" y="251" width="266" height="138" rx="12" fill="#08427B" stroke="#08427B" stroke-width="1.5"/>
+<text x="72" y="284" fill="#FFFFFF" font-size="23" font-weight="700">Login &amp; Verwaltung</text>
+<text x="72" y="316" fill="#FFFFFF" font-size="17" font-weight="400">Better Auth React Client</text>
+<text x="72" y="340" fill="#FFFFFF" font-size="17" font-weight="400">Benutzername und Passwort</text>
+<text x="72" y="364" fill="#FFFFFF" font-size="17" font-weight="400">Nutzerverwaltung nach Rolle</text>
+<rect x="56" y="465" width="266" height="155" rx="12" fill="#08427B" stroke="#08427B" stroke-width="1.5"/>
+<text x="72" y="498" fill="#FFFFFF" font-size="23" font-weight="700">Registeroberfläche</text>
+<text x="72" y="530" fill="#FFFFFF" font-size="17" font-weight="400">Dashboard, Fälle und Aufgaben</text>
+<text x="72" y="554" fill="#FFFFFF" font-size="17" font-weight="400">RegisterProvider für UI-Zustand</text>
+<text x="72" y="578" fill="#FFFFFF" font-size="17" font-weight="400">Excel-Export und Mailentwurf</text>
+<rect x="440" y="251" width="285" height="138" rx="12" fill="#DAEBFA" stroke="#DAEBFA" stroke-width="1.5"/>
+<text x="456" y="284" fill="#113E64" font-size="23" font-weight="700">Auth Route Handler</text>
+<text x="456" y="316" fill="#113E64" font-size="17" font-weight="400">GET / POST · /api/auth/*</text>
+<text x="456" y="340" fill="#113E64" font-size="17" font-weight="400">Übergibt Auth-Anfragen</text>
+<text x="456" y="364" fill="#113E64" font-size="17" font-weight="400">an Better Auth.</text>
+<rect x="777" y="251" width="285" height="138" rx="12" fill="#DAEBFA" stroke="#DAEBFA" stroke-width="1.5"/>
+<text x="793" y="284" fill="#113E64" font-size="23" font-weight="700">Better Auth</text>
+<text x="793" y="316" fill="#113E64" font-size="17" font-weight="400">Sitzungen und Nutzerkonten</text>
+<text x="793" y="340" fill="#113E64" font-size="17" font-weight="400">Username- und Admin-Plugins</text>
+<text x="793" y="364" fill="#113E64" font-size="17" font-weight="400">Rate-Limit in der Datenbank</text>
+<rect x="440" y="465" width="285" height="155" rx="12" fill="#DAEBFA" stroke="#DAEBFA" stroke-width="1.5"/>
+<text x="456" y="498" fill="#113E64" font-size="23" font-weight="700">Seite &amp; Server Actions</text>
+<text x="456" y="530" fill="#113E64" font-size="17" font-weight="400">Server Component lädt initial.</text>
+<text x="456" y="554" fill="#113E64" font-size="17" font-weight="400">Actions prüfen Sitzung und</text>
+<text x="456" y="578" fill="#113E64" font-size="17" font-weight="400">Rolle für Registerbefehle.</text>
+<rect x="777" y="465" width="285" height="155" rx="12" fill="#DAEBFA" stroke="#DAEBFA" stroke-width="1.5"/>
+<text x="793" y="498" fill="#113E64" font-size="23" font-weight="700">Register-Repository</text>
+<text x="793" y="530" fill="#113E64" font-size="17" font-weight="400">Workflow-Regeln und Audit</text>
+<text x="793" y="554" fill="#113E64" font-size="17" font-weight="400">Transaktionen, Versionsprüfung</text>
+<text x="793" y="578" fill="#113E64" font-size="17" font-weight="400">GTS-Demodaten bei Erfassung</text>
+<rect x="1110" y="251" width="165" height="369" rx="12" fill="#DAEBFA" stroke="#DAEBFA" stroke-width="1.5"/>
+<text x="1126" y="284" fill="#113E64" font-size="23" font-weight="700">Prisma 7</text>
+<text x="1126" y="316" fill="#113E64" font-size="17" font-weight="400">Gemeinsamer</text>
+<text x="1126" y="340" fill="#113E64" font-size="17" font-weight="400">Prisma Client</text>
+<text x="1126" y="364" fill="#113E64" font-size="17" font-weight="400"></text>
+<text x="1126" y="388" fill="#113E64" font-size="17" font-weight="400">PostgreSQL über</text>
+<text x="1126" y="412" fill="#113E64" font-size="17" font-weight="400">@prisma/</text>
+<text x="1126" y="436" fill="#113E64" font-size="17" font-weight="400">adapter-pg</text>
+<rect x="1396" y="251" width="320" height="369" rx="12" fill="#2E6DB4" stroke="#2E6DB4" stroke-width="1.5"/>
+<text x="1412" y="284" fill="#FFFFFF" font-size="23" font-weight="700">PostgreSQL</text>
+<text x="1412" y="316" fill="#FFFFFF" font-size="17" font-weight="400">Authentifizierung</text>
+<text x="1412" y="340" fill="#FFFFFF" font-size="17" font-weight="400">User, Session, Account,</text>
+<text x="1412" y="364" fill="#FFFFFF" font-size="17" font-weight="400">Verification und RateLimit</text>
+<text x="1412" y="388" fill="#FFFFFF" font-size="17" font-weight="400"></text>
+<text x="1412" y="412" fill="#FFFFFF" font-size="17" font-weight="400">Register</text>
+<text x="1412" y="436" fill="#FFFFFF" font-size="17" font-weight="400">Geschäftspartner, Tenants,</text>
+<text x="1412" y="460" fill="#FFFFFF" font-size="17" font-weight="400">Sperrschritte und Audit,</text>
+<text x="1412" y="484" fill="#FFFFFF" font-size="17" font-weight="400">Länderkontakte und Tags</text>
+<path d="M322,320 L440,320" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="361" y="308" fill="#183653" font-size="14" font-weight="400">HTTPS</text>
+<path d="M725,320 L777,320" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<path d="M322,542.5 L440,542.5" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="361" y="530.5" fill="#183653" font-size="14" font-weight="400">HTTPS</text>
+<path d="M725,542.5 L777,542.5" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<path d="M1062,320 L1110,320" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<path d="M1062,542.5 L1110,542.5" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<path d="M1275,435.5 L1396,435.5" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="1315.5" y="423.5" fill="#183653" font-size="14" font-weight="400">SQL</text>
+<path d="M687.95,465 L814.05,389" stroke="#516B80" stroke-width="2.5" marker-end="url(#arr)"/>
+<text x="775" y="433" fill="#183653" font-size="14" font-weight="400">Sitzung prüfen</text>
+<text x="40" y="702" fill="#08427B" font-size="26" font-weight="700">Build und Betrieb</text>
+<rect x="38" y="725" width="554" height="142" rx="12" fill="#EDF1F4" stroke="#EDF1F4" stroke-width="1.5"/>
+<text x="54" y="758" fill="#263D50" font-size="23" font-weight="700">GitHub → Vercel</text>
+<text x="54" y="790" fill="#263D50" font-size="17" font-weight="400">Push auf main löst das Demo-Deployment aus.</text>
+<text x="54" y="814" fill="#263D50" font-size="17" font-weight="400">GitHub Actions prüft TypeScript und ESLint.</text>
+<text x="54" y="838" fill="#263D50" font-size="17" font-weight="400">Installation generiert den Prisma Client.</text>
+<rect x="610" y="725" width="552" height="142" rx="12" fill="#EDF1F4" stroke="#EDF1F4" stroke-width="1.5"/>
+<text x="626" y="758" fill="#263D50" font-size="23" font-weight="700">Administration → PostgreSQL</text>
+<text x="626" y="790" fill="#263D50" font-size="17" font-weight="400">Prisma-Migrationen, Kundenimport aus CSV und</text>
+<text x="626" y="814" fill="#263D50" font-size="17" font-weight="400">Anlage der Demo-Nutzer laufen als separate Befehle.</text>
+<rect x="1180" y="725" width="560" height="142" rx="12" fill="#EDF1F4" stroke="#EDF1F4" stroke-width="1.5"/>
+<text x="1196" y="758" fill="#263D50" font-size="23" font-weight="700">Telemetrie und Ausgabe</text>
+<text x="1196" y="790" fill="#263D50" font-size="17" font-weight="400">Vercel Analytics und Speed Insights im Root Layout.</text>
+<text x="1196" y="814" fill="#263D50" font-size="17" font-weight="400">Der Browser exportiert Excel und öffnet E-Mail-Entwürfe</text>
+<text x="1196" y="838" fill="#263D50" font-size="17" font-weight="400">im lokalen Mailprogramm.</text>
+<rect x="38" y="903" width="1702" height="135" rx="12" fill="#FFFFFF" stroke="#8C8C8C" stroke-width="1.5"/>
+<text x="60" y="940" fill="#354A5E" font-size="24" font-weight="700">SAP-Zielbild · geplante externe Schnittstellen</text>
+<text x="60" y="975" fill="#183653" font-size="19" font-weight="400">Identität: SAP-SSO   •   Fachdaten: SAP GTS, Cloud-Tenants und Kontakte   •   Kommunikation: SAP-Mailinfrastruktur</text>
+<text x="60" y="1007" fill="#183653" font-size="17" font-weight="400">Sperrmaßnahmen: W7, ServiceNow, RCSC, BCP und Cloud-LoBs. Produktives Hosting, Datenquellen für Tenants und Kontakte sowie BCP-Auslösung sind offen.</text>
+</g></svg>
