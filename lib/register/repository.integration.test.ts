@@ -35,12 +35,11 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     await changeRegister({ kind: "decide", id: p.id, version: pendingVersion, decision: "approved", comment: "Checked" }, reviewer);
     await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: pendingVersion, step: "ticketsShn" }, reviewer), /inzwischen geändert/);
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
-    assert.equal(p.completed.suser?.by, "System");
-    assert.equal(p.completed.suser?.at, p.decidedAt);
+    assert.equal(p.completed.suser, undefined);
+    assert.equal(p.completed.ticketsShn?.by, "System");
     await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "rcsc" }, reviewer), /noch nicht freigegeben/);
-    await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "suser" }, reviewer), /noch nicht freigegeben/);
     assert.deepEqual(stepStatuses(p), {
-      suser: "done", ticketsShn: "done", rcsc: "done", notify: "done",
+      suser: "running", ticketsShn: "done", rcsc: "done", notify: "done",
       irdp: "running", bcp: "running", scg: "running", cloud: "waiting",
     });
     assert.equal(p.completed.bcp, undefined);
@@ -85,8 +84,34 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "cloud" }, reviewer);
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
     assert.equal(p.completed.cloud?.by, reviewer.name);
+    assert.equal(stepStatuses(p).suser, "running");
+    await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "suser" }, reviewer);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.equal(p.completed.suser?.by, reviewer.name);
+
+    // Einstufung nachtragen: ohne Vier-Augen, auch durch die erfassende Person.
+    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS3", addLists: ["Test list"], comment: "" }, maker), /Keine Änderung/);
+    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS9" as never, addLists: [], comment: "" }, maker), /ETS-Kategorie/);
+    await changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS4", addLists: ["Second list"], comment: "Update" }, maker);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.equal(p.ets, "ETS4");
+    assert.deepEqual(p.sanctionsLists, ["Test list", "Second list"]);
+    assert.equal(p.decision, "approved");
+    assert.equal(p.audit.at(-1)?.text, "Einstufung geändert: ETS3 → ETS4; Sanktionsliste ergänzt: Second list (Update)");
+
+    // Bestandsfall: ohne Vier-Augen, nur aus „Zur Freigabe“.
+    const migratedBpId = bpId + "-migrated";
+    await changeRegister({ kind: "create", partner: { ...input, bpId: migratedBpId } }, maker);
+    let migrated = (await readRegister()).partners.find((partner) => partner.bpId === migratedBpId)!;
+    await changeRegister({ kind: "migrate", id: migrated.id, version: migrated.version!, comment: "Altfall" }, maker);
+    migrated = (await readRegister()).partners.find((partner) => partner.bpId === migratedBpId)!;
+    assert.equal(migrated.decision, "migrated");
+    assert.equal(migrated.decisionComment, "Altfall");
+    assert.equal(stepStatuses(migrated).suser, "migrated");
+    await assert.rejects(changeRegister({ kind: "migrate", id: migrated.id, version: migrated.version!, comment: "" }, maker), /Nur Datensätze/);
+    await assert.rejects(changeRegister({ kind: "complete", id: migrated.id, version: migrated.version!, step: "suser" }, reviewer), /noch nicht freigegeben/);
   } finally {
-    await db.registerPartner.deleteMany({ where: { bpId: { in: [bpId, bpId + "-other"] } } });
+    await db.registerPartner.deleteMany({ where: { bpId: { in: [bpId, bpId + "-other", bpId + "-migrated"] } } });
     await db.registerTag.deleteMany({ where: { name: "Integration Tag" } });
     await db.$disconnect();
   }

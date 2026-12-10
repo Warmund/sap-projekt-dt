@@ -6,7 +6,8 @@ import type { WorkspaceRole } from "../../lib/roles";
 import { loadRegister, mutateRegister } from "./actions";
 import type { RegisterFilter } from "../../lib/register/dashboard";
 import type { RegisterCommand, RegisterData } from "../../lib/register/repository";
-import type { BlockedPartner, CountryContact, Decision, StepKey } from "../../lib/register/types";
+import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "../../lib/register/types";
+import type { ReviewDecision } from "../../lib/register/workflow";
 import "./register.css";
 
 export type RegisterView = "rg-dashboard" | "rg-register" | "rg-new" | "rg-detail" | "rg-tasks" | "rg-contacts" | "rg-notifications";
@@ -21,7 +22,9 @@ type RegisterState = {
   currentUser: string;
   role: WorkspaceRole;
   open: (view: RegisterView, partnerId?: string) => void;
-  decide: (id: string, decision: Exclude<Decision, "pending">, comment: string) => Promise<boolean>;
+  decide: (id: string, decision: ReviewDecision, comment: string) => Promise<boolean>;
+  migrate: (id: string, comment: string) => Promise<boolean>;
+  reclassify: (id: string, ets: EtsCategory, addLists: string[], comment: string) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
   confirmNotifications: (customers: { id: string; version: number }[]) => Promise<boolean>;
   addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[]) => Promise<string | undefined>;
@@ -58,6 +61,8 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     openRegister: (filter) => { setRegisterFilter(filter); onNavigate("rg-register"); }, selected: data.partners.find((p) => p.id === selectedId),
     open: (view, id) => { if (id) setSelectedId(id); onNavigate(view, id); },
     decide: async (id, decision, comment) => !!await run({ kind: "decide", id, version: version(id), decision, comment }),
+    migrate: async (id, comment) => !!await run({ kind: "migrate", id, version: version(id), comment }),
+    reclassify: async (id, ets, addLists, comment) => !!await run({ kind: "reclassify", id, version: version(id), ets, addLists, comment }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
     confirmNotifications: async (customers) => !!await run({ kind: "confirmNotifications", customers }),
     addPartnerFromGts: async (bpId, tagIds, sanctionsLists) => {

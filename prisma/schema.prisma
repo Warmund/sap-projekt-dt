@@ -79,6 +79,7 @@ enum RegisterDecision {
   approved
   sanctionedNoBlock
   declined
+  migrated
 }
 
 enum EtsCategory {

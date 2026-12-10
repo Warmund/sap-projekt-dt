@@ -45,3 +45,11 @@ Verifikation: Logiktests für Bestands-/Workflowtrennung, historische Monats-/Ja
 ## Navigation (19.11.2026)
 
 Dashboard ersetzt Home als oberster Navigationseintrag und als Ziel des Logo-Klicks. Die separate persönliche Todo-App einschließlich Komponenten, Browser-Speicherzugriff und CSS wurde entfernt. Die Nachbarabteilungsansicht und die fachlichen Sperrschritte bleiben erhalten.
+
+## SAP-Rückmeldungen vom 29.11. und 02.12.2026 (10.12.2026)
+
+- **S-User-Sperre:** Nach der Freigabe nicht mehr automatisch erledigt, sondern ein manueller Schritt von Export Control. Er läuft parallel zu den anderen Sperrschritten. In der Schrittkarte öffnet „E-Mail an Embargo-Team“ einen Entwurf an `embargo-team@example.com` (Platzhalter, echte Adresse von SAP offen); danach bestätigt Export Control die Sperre. Ältere Freigaben mit automatischem Demo-Eintrag bleiben erledigt.
+- **Vier-Augen-Anfrage:** Bei Fällen „Zur Freigabe“ öffnet „Freigabe per E-Mail anfordern“ einen Entwurf an alle Nutzer der Gruppe Export Kontrolle außer der erfassenden Person, mit Link auf den Datensatz. Es wird nichts automatisch versendet.
+- **Einstufung ändern:** Im Tab Stammdaten lassen sich eine neue ETS-Kategorie und weitere Sanktionslisten nachtragen (z. B. ETS3 → ETS4). Keine Vier-Augen-Freigabe, keine neuen Sperrschritte; die Änderung steht im Audit-Trail. Der CSV-Platzhalter „Nicht angegeben (CSV)“ wird durch die erste echte Liste ersetzt. Eine eigene Historie je Einstufung und das erneute Auslösen der Sperrschritte (z. B. „Sanktioniert ohne Sperre“ → sperrpflichtig) sind noch offen.
+- **Bestandsfälle:** Neuer Status „Migriert“ (Enum-Wert `migrated`, Migration `20261210000000_register_migrated`). Fälle „Zur Freigabe“ können über „Als Bestandsfall übernehmen (Migriert)“ ohne Vier-Augen-Freigabe übernommen werden; die Sperrschritte erscheinen als „Bestandsfall“ und laufen nicht. CSV-Import mit `--migriert` legt Kunden direkt als Bestandsfälle an. Neue Dashboard-Kachel und Registerfilter „Migrierte Bestandsfälle“.
+- **Offen:** Wind-down-Perioden, echte Benachrichtigungen (Versand, Empfängerlogik von SAP), Historie der Einstufungen.

@@ -1,8 +1,8 @@
 import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
-import { completeStep, decide, notificationPending, stepStatuses, AUTO_RESULT, PERSISTED_STEPS, STEP_DEFS } from "./workflow";
-import type { BlockedPartner, CountryContact, Decision, StepKey } from "./types";
+import { completeStep, decide, migrate, notificationPending, reclassify, stepStatuses, AUTO_RESULT, PERSISTED_STEPS, STEP_DEFS, type ReviewDecision } from "./workflow";
+import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "./types";
 
 export class RegisterError extends Error {}
 
@@ -12,7 +12,7 @@ function partnerView(p: PartnerRow): BlockedPartner {
   return {
     id: p.id, bpId: p.bpId, erpId: p.erpId, name: p.name, country: p.country, region: p.region,
     ets: p.ets, sanctionsList: p.sanctionsList, sanctionsLists: p.sanctionsLists.length ? p.sanctionsLists : [p.sanctionsList].filter(Boolean), tags: p.tags, listReference: p.listReference ?? undefined,
-    gtsBlockedAt: p.gtsBlockedAt.toISOString(), gtsDateOnly: p.gtsDateOnly, enteredBy: p.enteredBy,
+    gtsBlockedAt: p.gtsBlockedAt.toISOString(), gtsDateOnly: p.gtsDateOnly, enteredBy: p.enteredBy, enteredByUserId: p.enteredByUserId ?? undefined,
     decidedBy: p.decidedBy ?? undefined, decidedAt: p.decidedAt?.toISOString(), decision: p.decision,
     decisionComment: p.decisionComment ?? undefined, cloudCustomer: p.cloudCustomer,
     tenants: p.tenants.map(({ lob, product, tenantId, ticket }) => ({ lob, product, tenantId, ticket })),
@@ -42,10 +42,14 @@ export type RegisterCommand =
   | { kind: "createFromGts"; bpId: string; tagIds: string[]; sanctionsLists: string[] }
   | { kind: "createTag"; name: string }
   | { kind: "setTags"; id: string; version: number; tagIds: string[] }
-  | { kind: "decide"; id: string; version: number; decision: Exclude<Decision, "pending">; comment: string }
+  | { kind: "decide"; id: string; version: number; decision: ReviewDecision; comment: string }
+  | { kind: "migrate"; id: string; version: number; comment: string }
+  | { kind: "reclassify"; id: string; version: number; ets: EtsCategory; addLists: string[]; comment: string }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
   | { kind: "confirmNotifications"; customers: { id: string; version: number }[] }
   | { kind: "contact"; contact: CountryContact };
+
+const ETS_VALUES: readonly EtsCategory[] = ["ETS1", "ETR1", "ETS2", "ETS3", "ETS4", "ETS5", "ETS6"];
 
 function text(value: unknown, max = 500, required = true): string {
   if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new RegisterError("Ungültige oder fehlende Textangabe.");
@@ -150,12 +154,12 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     }, { timeout: 30_000 });
     return;
   }
-  if (!["decide", "complete"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
+  if (!["decide", "complete", "migrate", "reclassify"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
   if (command.kind === "complete" && command.step === "notify") throw new RegisterError("Bestätige den Versand unter „Benachrichtigungen“.");
   await db.$transaction((tx) => changePartner(tx, command, actor));
 }
 
-type PartnerCommand = Extract<RegisterCommand, { kind: "decide" | "complete" }>;
+type PartnerCommand = Extract<RegisterCommand, { kind: "decide" | "complete" | "migrate" | "reclassify" }>;
 
 async function changePartner(tx: Prisma.TransactionClient, command: PartnerCommand, actor: { id: string; name: string }) {
   const id = text(command.id);
@@ -170,6 +174,16 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     if (row.enteredByUserId === actor.id) throw new RegisterError("Vier-Augen-Prinzip: Eine andere Person muss entscheiden.");
     if (p.decision !== "pending") throw new RegisterError("Dieser Datensatz wurde bereits entschieden.");
     next = decide(p, command.decision, actor.name, comment);
+  } else if (command.kind === "migrate") {
+    // Bestandsfall: bewusst ohne Vier-Augen-Prüfung (mit SAP abgestimmt), nur aus „Zur Freigabe“.
+    if (p.decision !== "pending") throw new RegisterError("Nur Datensätze „Zur Freigabe“ können als Bestandsfall übernommen werden.");
+    next = migrate(p, actor.name, text(command.comment ?? "", 2000, false));
+  } else if (command.kind === "reclassify") {
+    if (!ETS_VALUES.includes(command.ets)) throw new RegisterError("Ungültige ETS-Kategorie.");
+    if (!Array.isArray(command.addLists) || command.addLists.length > 100) throw new RegisterError("Ungültige Sanktionslisten.");
+    const addLists = command.addLists.map((list) => text(list, 300, false));
+    next = reclassify(p, command.ets, addLists, actor.name, text(command.comment ?? "", 2000, false));
+    if (next === p) throw new RegisterError("Keine Änderung: Wähle eine andere ETS-Kategorie oder ergänze eine Sanktionsliste.");
   } else {
     if (!PERSISTED_STEPS.some((step) => step === command.step)) throw new RegisterError("Ungültiger Sperrschritt.");
     if (command.step === "notify" ? !notificationPending(p) : stepStatuses(p)[command.step] !== "running") throw new RegisterError("Dieser Schritt ist noch nicht freigegeben oder bereits erledigt.");
@@ -180,6 +194,7 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
   const changed = await tx.registerPartner.updateMany({ where: { id, version: command.version }, data: {
     version: { increment: 1 }, decision: next.decision, decidedBy: next.decidedBy,
     decidedAt: next.decidedAt ? new Date(next.decidedAt) : undefined, decisionComment: next.decisionComment,
+    ets: next.ets, sanctionsList: next.sanctionsList, sanctionsLists: next.sanctionsLists,
   } });
   if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
   for (const key of PERSISTED_STEPS) {
