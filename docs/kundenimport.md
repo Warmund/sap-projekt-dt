@@ -49,6 +49,12 @@ npx prisma migrate deploy
 npm run import:customers -- "/pfad/Customers data test(Blocked Customers).csv"
 ```
 
+Mit `--migriert` werden neue Kunden direkt als Bestandsfälle (Status „Migriert“) angelegt: ohne Vier-Augen-Freigabe und ohne Sperrschritte, mit Eintrag im Audit-Trail. Bereits importierte Kunden bleiben unverändert; einzelne Fälle „Zur Freigabe“ lassen sich in der Detailansicht als Bestandsfall übernehmen.
+
+```bash
+npm run import:customers -- "/pfad/bestandskunden.csv" --migriert
+```
+
 Migration: `prisma/migrations/20261117000000_register/migration.sql`. Sie erstellt ausschließlich neue Tabellen, Enums, Indizes und Fremdschlüssel; bestehende Auth-Tabellen werden nicht verändert. Im Vercel-Build erzeugt der vorhandene `postinstall` den Prisma-Client. Migrationen werden weiterhin explizit ausgeführt.
 
 ## Verifikation

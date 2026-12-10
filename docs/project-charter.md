@@ -10,6 +10,7 @@
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 10.12.2026 | Rückmeldungen von SAP (E-Mail vom 29.11. und 02.12.2026) umgesetzt: S-User-Sperre ist ein manueller, paralleler Schritt mit E-Mail-Entwurf an das Embargo-Team (Platzhalteradresse). Vier-Augen-Freigabe kann per E-Mail-Entwurf an alle anderen Export-Control-Nutzer angefragt werden. ETS-Kategorie und weitere Sanktionslisten lassen sich ohne Vier-Augen-Freigabe nachtragen. Bestandsfälle erhalten den Status „Migriert“ ohne Freigabe und ohne Sperrschritte. Wind-down-Perioden und echte Benachrichtigungen bleiben offen. | 5.25 |
 | Agent | 04.12.2026 | Projektstatus für jedes Issue verbindlich gemacht und zeitnahes Schließen nach Lieferung des Kernumfangs vereinbart. | 5.24 |
 | Agent | 04.12.2026 | Push-Workflow um Playwright-E2E-Tests mit isolierter PostgreSQL-Datenbank und synthetischen Testdaten ergänzt. UI5-Ausnahme beim Wechsel zur Login-Seite als offenen Befund erfasst ([#58](https://github.com/Warmund/sap-projekt-dt/issues/58)). | 5.23 |
 | Agent | 01.12.2026 | Technische Deployment-Ansicht mit Demo-Hosting und vorgesehenen SAP-Anbindungen ergänzt. | 5.22 |
