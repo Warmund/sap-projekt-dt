@@ -6,7 +6,7 @@ import { Title } from "@ui5/webcomponents-react/Title";
 import { Text } from "@ui5/webcomponents-react/Text";
 import type { OverallStatus, StepStatus } from "../../lib/register/types";
 
-type State = "None" | "Positive" | "Critical" | "Negative" | "Information" | "Indication07";
+type State = "None" | "Positive" | "Critical" | "Negative" | "Information" | "Indication06" | "Indication07";
 
 const OVERALL: Record<OverallStatus, State> = {
   "Zur Freigabe": "Indication07",
@@ -14,6 +14,7 @@ const OVERALL: Record<OverallStatus, State> = {
   "Abgeschlossen": "Positive",
   "Sanktioniert ohne Sperre": "Critical",
   "Abgelehnt": "None",
+  "Migriert": "Indication06",
 };
 
 export function StatusBadge({ status }: { status: OverallStatus }) {
@@ -28,6 +29,7 @@ const STEP: Record<StepStatus, [string, State]> = {
   pendingApproval: ["Wartet auf Freigabe", "Indication07"],
   skipped: ["Entfällt", "None"],
   notApplicable: ["Nicht relevant", "None"],
+  migrated: ["Bestandsfall", "None"],
 };
 
 export function StepBadge({ status, label }: { status: StepStatus; label?: string }) {

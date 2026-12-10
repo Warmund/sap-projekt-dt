@@ -56,6 +56,7 @@ export function RegisterDashboard() {
           <KpiTile title={t("Kunden im Register")} value={summary.total} sub={t("Alle importierten und manuell erfassten Kunden")} onClick={() => openRegister("all")} />
           <KpiTile title={t("Freigegebene Fälle")} value={summary.approved} sub={t("Vier-Augen-Prüfung abgeschlossen, mit Sperrschritten")} onClick={() => openRegister("approved")} />
           <KpiTile title={t("Sanktioniert ohne Sperre")} value={summary.noBlock} sub={t("Bestätigte Fälle ohne Sperrschritte")} onClick={() => openRegister("noBlock")} />
+          <KpiTile title={t("Migrierte Bestandsfälle")} value={summary.migrated} sub={t("Vor Einführung des Tools gesperrt")} onClick={() => openRegister("migrated")} />
         </div>
       </Section>
 
