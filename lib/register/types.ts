@@ -3,10 +3,10 @@
 /** Sperrschritte nach der Vier-Augen-Freigabe. */
 export type StepKey = "suser" | "ticketsShn" | "rcsc" | "notify" | "irdp" | "bcp" | "scg" | "cloud";
 
-export type StepStatus = "done" | "running" | "waiting" | "pendingApproval" | "skipped" | "notApplicable";
+export type StepStatus = "done" | "running" | "waiting" | "pendingApproval" | "skipped" | "notApplicable" | "migrated";
 
-/** Ergebnis der Vier-Augen-Prüfung durch EC Member 2. */
-export type Decision = "pending" | "approved" | "sanctionedNoBlock" | "declined";
+/** Ergebnis der Vier-Augen-Prüfung durch EC Member 2. „migrated“: Bestandsfall, vor Einführung des Tools gesperrt. */
+export type Decision = "pending" | "approved" | "sanctionedNoBlock" | "declined" | "migrated";
 
 export type EtsCategory = "ETS1" | "ETR1" | "ETS2" | "ETS3" | "ETS4" | "ETS5" | "ETS6";
 
@@ -37,6 +37,8 @@ export type BlockedPartner = {
   gtsDateOnly?: boolean;
   /** EC Member 1, sperrt in GTS. */
   enteredBy: string;
+  /** Login von EC Member 1, falls im Tool erfasst. */
+  enteredByUserId?: string;
   /** EC Member 2, entscheidet im Register. */
   decidedBy?: string;
   decidedAt?: string;
@@ -63,4 +65,4 @@ export type CountryContact = {
   lastChecked: string | null;
 };
 
-export type OverallStatus = "Zur Freigabe" | "Sperrschritte laufen" | "Abgeschlossen" | "Sanktioniert ohne Sperre" | "Abgelehnt";
+export type OverallStatus = "Zur Freigabe" | "Sperrschritte laufen" | "Abgeschlossen" | "Sanktioniert ohne Sperre" | "Abgelehnt" | "Migriert";

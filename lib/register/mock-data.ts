@@ -1,7 +1,7 @@
 // Synthetische Mock-Daten. Alle Namen, IDs und Personen sind frei erfunden.
 import type { BlockedPartner, CountryContact, Decision, EtsCategory, SpecialCategory, StepKey, Tenant } from "./types";
 
-import { STEP_DEFS, PERSISTED_STEPS } from "./workflow";
+import { MIGRATED_TEXT, STEP_DEFS, PERSISTED_STEPS } from "./workflow";
 
 type Seed = {
   id: string; name: string; country: string; ets: EtsCategory; list: string; gts: string;
@@ -33,7 +33,7 @@ function build(s: Seed, index: number): BlockedPartner {
     { at: addMinutes(s.gts, 1), by: "System", text: "Datensatz im Register angelegt" },
   ];
   if (decidedAt) {
-    const text = { approved: "Freigegeben (Vier-Augen), Sperrschritte gestartet", sanctionedNoBlock: "Bestätigt als sanktioniert ohne Sperre", declined: "Abgelehnt, keine Sperrschritte" }[s.decision as Exclude<Decision, "pending">];
+    const text = { approved: "Freigegeben (Vier-Augen), Sperrschritte gestartet", sanctionedNoBlock: "Bestätigt als sanktioniert ohne Sperre", declined: "Abgelehnt, keine Sperrschritte", migrated: MIGRATED_TEXT }[s.decision as Exclude<Decision, "pending">];
     audit.push({ at: decidedAt, by: `${EC2} (EC Member 2)`, text: text + (s.decisionComment ? `: ${s.decisionComment}` : "") });
   }
   (s.done ?? []).forEach((step, i) => {
