@@ -3,10 +3,14 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { db } from "../lib/db";
 import { parseCustomersCsv } from "../lib/register/csv";
+import { MIGRATED_TEXT } from "../lib/register/workflow";
 
 async function main() {
-  const path = process.argv[2];
-  if (!path) throw new Error('Aufruf: npm run import:customers -- "/pfad/kunden.csv"');
+  const args = process.argv.slice(2);
+  // --migriert: Kunden waren schon vor Einführung des Tools gesperrt (Bestandsfälle, keine Freigabe, keine Sperrschritte).
+  const migrated = args.includes("--migriert");
+  const path = args.find((arg) => !arg.startsWith("--"));
+  if (!path) throw new Error('Aufruf: npm run import:customers -- "/pfad/kunden.csv" [--migriert]');
   const rows = parseCustomersCsv(await readFile(path));
   const sourceFile = basename(path);
   const result = await db.$transaction(async (tx) => {
@@ -22,7 +26,11 @@ async function main() {
         ...row, sourceFile, enteredBy: "CSV-Import (EC-Mitarbeiter nicht angegeben)",
         sanctionsList: "Nicht angegeben (CSV)", sanctionsLists: ["Nicht angegeben (CSV)"],
         tags: row.specialCategory === "SR" ? { connect: { id: "successroom" } } : undefined,
-        audit: { create: { by: "CSV-Import", text: `Aus ${sourceFile}, Datensatz ${row.sourceRow} übernommen. CRM als BP-ID; Freigabe und Sperrschritte nicht in der Quelle enthalten.` } },
+        ...(migrated ? { decision: "migrated" as const, decidedBy: "CSV-Import", decidedAt: new Date(), decisionComment: "Bestandsfall aus CSV-Import" } : {}),
+        audit: { create: [
+          { by: "CSV-Import", text: `Aus ${sourceFile}, Datensatz ${row.sourceRow} übernommen. CRM als BP-ID; Freigabe und Sperrschritte nicht in der Quelle enthalten.` },
+          ...(migrated ? [{ by: "CSV-Import", text: `${MIGRATED_TEXT}: Bestandsfall aus CSV-Import` }] : []),
+        ] },
       } });
       inserted++;
     }
