@@ -77,7 +77,7 @@ function RegisterResults() {
     { key: "ets", label: "ETS", options: unique(scoped.map((p) => p.ets)) },
     { key: "list", label: t("Sanktionsliste"), options: unique(scoped.flatMap((p) => p.sanctionsLists ?? [p.sanctionsList])) },
     { key: "cloud", label: "Cloud", options: ["Ja", "Nein"] },
-    { key: "status", label: t("Status"), options: unique(scoped.map(overallStatus)) },
+    { key: "status", label: t("Status"), options: unique(scoped.map((partner) => overallStatus(partner))) },
   ] as const;
   const title = registerFilter === "all" ? t("Geschäftspartner") : t(REGISTER_FILTERS[registerFilter]);
 

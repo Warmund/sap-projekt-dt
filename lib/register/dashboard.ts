@@ -7,23 +7,23 @@ export const REGISTER_FILTERS = {
   cloudMissing: "Cloud-Kunden ohne Tenant-Daten",
 };
 export type RegisterFilter = keyof typeof REGISTER_FILTERS;
-export function matchesRegisterFilter(p: BlockedPartner, filter: RegisterFilter) {
+export function matchesRegisterFilter(p: BlockedPartner, filter: RegisterFilter, now = new Date()) {
   switch (filter) {
     case "pending": return p.decision === "pending";
     case "approved": return p.decision === "approved";
     case "noBlock": return p.decision === "sanctionedNoBlock";
     case "migrated": return p.decision === "migrated";
     case "cloudMissing": return p.cloudCustomer && p.tenants.length === 0;
-    case "open": return Object.values(stepStatuses(p)).some((s) => s === "running" || s === "waiting");
+    case "open": return Object.values(stepStatuses(p, now)).some((s) => s === "running" || s === "waiting");
     default: return true;
   }
 }
 export function dashboardSummary(partners: BlockedPartner[], contacts: CountryContact[], now = new Date()) {
   const runningSteps = partners.flatMap((p) => {
-    const statuses = stepStatuses(p);
+    const statuses = stepStatuses(p, now);
     return STEP_ORDER.filter((step) => statuses[step] === "running" || statuses[step] === "waiting");
   });
-  const count = (filter: RegisterFilter) => partners.filter((p) => matchesRegisterFilter(p, filter)).length;
+  const count = (filter: RegisterFilter) => partners.filter((p) => matchesRegisterFilter(p, filter, now)).length;
   const years = [...new Set(partners.map((p) => p.gtsBlockedAt.slice(0, 4)))].sort();
   return {
     total: partners.length, pending: count("pending"), approved: count("approved"), noBlock: count("noBlock"), migrated: count("migrated"),

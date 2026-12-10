@@ -1,6 +1,6 @@
 "use client";
 import { canCompleteStep } from "../../lib/roles";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Select } from "@ui5/webcomponents-react/Select";
 import { Option } from "@ui5/webcomponents-react/Option";
 import { useLanguage } from "../language";
@@ -18,10 +18,23 @@ import { Section, StepBadge } from "./ui";
 /** Sicht einer Nachbarabteilung: nur eigene Schritte, nur Erledigung bestätigen. */
 export function RegisterTasks() {
   const { t, date } = useLanguage();
-  const { partners, role, completeStep, open } = useRegister();
+  const { partners, role, completeStep, open, reset } = useRegister();
 
   const [group, setGroup] = useState<"scg" | "cloud">("scg");
   const steps = group === "scg" ? SCG_STEPS : ["cloud"] as const;
+
+  useEffect(() => {
+    function refreshVisibleTasks() {
+      if (document.visibilityState === "visible") void reset();
+    }
+    refreshVisibleTasks();
+    const refresh = window.setInterval(refreshVisibleTasks, 60_000);
+    document.addEventListener("visibilitychange", refreshVisibleTasks);
+    return () => {
+      window.clearInterval(refresh);
+      document.removeEventListener("visibilitychange", refreshVisibleTasks);
+    };
+  }, [reset]);
 
   const tasks = partners
     .filter((p) => p.decision === "approved")

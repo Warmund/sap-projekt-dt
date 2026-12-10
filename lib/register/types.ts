@@ -3,7 +3,7 @@
 /** Sperrschritte nach der Vier-Augen-Freigabe. */
 export type StepKey = "suser" | "ticketsShn" | "rcsc" | "notify" | "irdp" | "bcp" | "scg" | "cloud";
 
-export type StepStatus = "done" | "running" | "waiting" | "pendingApproval" | "skipped" | "notApplicable" | "migrated";
+export type StepStatus = "done" | "running" | "waiting" | "pendingApproval" | "windDown" | "skipped" | "notApplicable" | "migrated";
 
 /** Ergebnis der Vier-Augen-Prüfung durch EC Member 2. „migrated“: Bestandsfall, vor Einführung des Tools gesperrt. */
 export type Decision = "pending" | "approved" | "sanctionedNoBlock" | "declined" | "migrated";
@@ -35,6 +35,8 @@ export type BlockedPartner = {
   /** Zeitpunkt der Sperre in SAP GTS (ISO). */
   gtsBlockedAt: string;
   gtsDateOnly?: boolean;
+  /** Erster Tag des Sperrablaufs in Europe/Berlin (YYYY-MM-DD). */
+  blockingStartsOn?: string;
   /** EC Member 1, sperrt in GTS. */
   enteredBy: string;
   /** Login von EC Member 1, falls im Tool erfasst. */
@@ -65,4 +67,4 @@ export type CountryContact = {
   lastChecked: string | null;
 };
 
-export type OverallStatus = "Zur Freigabe" | "Sperrschritte laufen" | "Abgeschlossen" | "Sanktioniert ohne Sperre" | "Abgelehnt" | "Migriert";
+export type OverallStatus = "Zur Freigabe" | "Wind-down-Periode" | "Sperrschritte laufen" | "Abgeschlossen" | "Sanktioniert ohne Sperre" | "Abgelehnt" | "Migriert";

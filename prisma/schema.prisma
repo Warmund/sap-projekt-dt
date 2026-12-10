@@ -127,6 +127,7 @@ model RegisterPartner {
   ets                 EtsCategory
   gtsBlockedAt        DateTime
   gtsDateOnly         Boolean                  @default(false)
+  blockingStartsOn    DateTime?                @db.Date
   comment             String                   @default("")
   spl                 Boolean?
   ruItConsultancyBan  Boolean?

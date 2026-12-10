@@ -10,6 +10,7 @@ type State = "None" | "Positive" | "Critical" | "Negative" | "Information" | "In
 
 const OVERALL: Record<OverallStatus, State> = {
   "Zur Freigabe": "Indication07",
+  "Wind-down-Periode": "Information",
   "Sperrschritte laufen": "Information",
   "Abgeschlossen": "Positive",
   "Sanktioniert ohne Sperre": "Critical",
@@ -27,6 +28,7 @@ const STEP: Record<StepStatus, [string, State]> = {
   running: ["Läuft", "Information"],
   waiting: ["Wartet", "None"],
   pendingApproval: ["Wartet auf Freigabe", "Indication07"],
+  windDown: ["Wartet auf Fristablauf", "Information"],
   skipped: ["Entfällt", "None"],
   notApplicable: ["Nicht relevant", "None"],
   migrated: ["Bestandsfall", "None"],

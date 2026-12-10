@@ -29,8 +29,14 @@ export function isManualStep(step: StepKey) {
     || EC_MANUAL_STEPS.some((manual) => manual === step);
 }
 
-export function notificationPending(p: BlockedPartner) {
-  return p.decision === "approved" && !p.completed.notify;
+const berlinCalendarDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" });
+
+export function windDownActive(p: BlockedPartner, now = new Date()) {
+  return !!p.blockingStartsOn && berlinCalendarDate.format(now) < p.blockingStartsOn;
+}
+
+export function notificationPending(p: BlockedPartner, now = new Date()) {
+  return p.decision === "approved" && !p.completed.notify && !windDownActive(p, now);
 }
 
 export function isApplicable(p: BlockedPartner, step: StepKey) {
@@ -38,14 +44,16 @@ export function isApplicable(p: BlockedPartner, step: StepKey) {
 }
 
 /** Status je Sperrschritt in Prozessreihenfolge. */
-export function stepStatuses(p: BlockedPartner): Record<StepKey, StepStatus> {
+export function stepStatuses(p: BlockedPartner, now = new Date()): Record<StepKey, StepStatus> {
   const result = {} as Record<StepKey, StepStatus>;
   let blocked = false;
+  const windDown = p.decision === "approved" && windDownActive(p, now);
   for (const step of STEP_ORDER) {
     if (!isApplicable(p, step)) { result[step] = "notApplicable"; continue; }
     if (p.decision === "pending") { result[step] = "pendingApproval"; continue; }
     if (p.decision === "migrated") { result[step] = "migrated"; continue; }
     if (p.decision !== "approved") { result[step] = "skipped"; continue; }
+    if (windDown) { result[step] = "windDown"; continue; }
     if (step === "scg") {
       for (const child of SCG_STEPS) result[child] = p.completed[child] ? "done" : "running";
       result.scg = SCG_STEPS.every((child) => result[child] === "done") ? "done" : "running";
@@ -58,24 +66,25 @@ export function stepStatuses(p: BlockedPartner): Record<StepKey, StepStatus> {
     result[step] = blocked ? "waiting" : "running";
     blocked = true;
   }
-  if (p.decision !== "approved") {
+  if (p.decision !== "approved" || windDown) {
     for (const child of SCG_STEPS) result[child] = result.scg;
   }
   return result;
 }
 
-export function progress(p: BlockedPartner) {
-  const statusesByStep = stepStatuses(p);
+export function progress(p: BlockedPartner, now = new Date()) {
+  const statusesByStep = stepStatuses(p, now);
   const statuses = STEP_ORDER.map((step) => statusesByStep[step]).filter((s) => s !== "notApplicable");
   return { done: statuses.filter((s) => s === "done").length, total: statuses.length };
 }
 
-export function overallStatus(p: BlockedPartner): OverallStatus {
+export function overallStatus(p: BlockedPartner, now = new Date()): OverallStatus {
   if (p.decision === "pending") return "Zur Freigabe";
   if (p.decision === "sanctionedNoBlock") return "Sanktioniert ohne Sperre";
   if (p.decision === "declined") return "Abgelehnt";
   if (p.decision === "migrated") return "Migriert";
-  const { done, total } = progress(p);
+  if (windDownActive(p, now)) return "Wind-down-Periode";
+  const { done, total } = progress(p, now);
   return done === total ? "Abgeschlossen" : "Sperrschritte laufen";
 }
 
@@ -92,7 +101,9 @@ export const MIGRATED_TEXT = "Als Bestandsfall übernommen (Migriert), Sperrschr
 export function decide(p: BlockedPartner, decision: ReviewDecision, by: string, comment: string, now = new Date()): BlockedPartner {
   if (p.decision !== "pending") return p;
   const at = now.toISOString();
-  const automatic = decision === "approved";
+  const deferred = decision === "approved" && windDownActive(p, now);
+  const automatic = decision === "approved" && !deferred;
+  const decisionText = deferred ? "Freigegeben (Vier-Augen), Wind-down-Periode läuft" : DECISION_TEXT[decision];
   const completed = { ...p.completed };
   if (automatic) {
     for (const step of STEP_ORDER) {
@@ -104,7 +115,7 @@ export function decide(p: BlockedPartner, decision: ReviewDecision, by: string, 
   return {
     ...p, decision, decidedBy: by, decidedAt: at, decisionComment: comment || undefined,
     completed,
-    audit: [...p.audit, { at, by: `${by} (EC Member 2)`, text: DECISION_TEXT[decision] + (comment ? `: ${comment}` : "") },
+    audit: [...p.audit, { at, by: `${by} (EC Member 2)`, text: decisionText + (comment ? `: ${comment}` : "") },
       ...(automatic ? [{ at, by: "System", text: AUTO_RESULT }] : [])],
   };
 }
@@ -146,7 +157,7 @@ export function reclassify(p: BlockedPartner, ets: EtsCategory, addLists: string
 /** Rückmeldung eines Schritts. Nur Schritte im Status „läuft“ können erledigt werden. */
 export function completeStep(p: BlockedPartner, step: StepKey, by: string, result?: string, now = new Date()): BlockedPartner {
   if (step === "scg") return p;
-  if (step === "notify" ? !notificationPending(p) : stepStatuses(p)[step] !== "running") return p;
+  if (step === "notify" ? !notificationPending(p, now) : stepStatuses(p, now)[step] !== "running") return p;
   const at = now.toISOString();
   const text = result || defaultResult(p, step);
   return {

@@ -38,7 +38,7 @@ export function RegisterNotifications() {
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState(false);
   const canEdit = canEditWorkspace(role);
-  const open = partners.filter(notificationPending);
+  const open = partners.filter((partner) => notificationPending(partner));
   const selected = open.filter((p) => selectedIds.has(p.id));
 
   function toggleCustomer(id: string) {

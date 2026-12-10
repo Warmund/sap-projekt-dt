@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
 import { approvalRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
-import { completeStep, CSV_LIST_PLACEHOLDER, decide, migrate, overallStatus, reclassify, stepStatuses } from "./workflow";
+import { completeStep, CSV_LIST_PLACEHOLDER, decide, migrate, notificationPending, overallStatus, reclassify, stepStatuses } from "./workflow";
+import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
 
 const t = (message: string, ...args: (string | number | undefined)[]) => message.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)] ?? ""));
@@ -36,6 +37,31 @@ test("migrated customers skip review and blocking steps", () => {
   assert.match(migrated.audit.at(-1)!.text, /Bestandsfall.*: Altfall 2023$/);
   assert.equal(migrate(migrated, "EC", "", now), migrated);
   assert.equal(completeStep(migrated, "suser", "EC", undefined, now), migrated);
+});
+
+test("wind-down cases can be approved immediately and enter the team queue on the Berlin start date", () => {
+  const pending = { ...base, blockingStartsOn: "2026-12-11" };
+  const minuteBefore = new Date("2026-12-10T22:59:00Z");
+  const start = new Date("2026-12-10T23:00:00Z");
+  assert.equal(overallStatus(pending, start), "Zur Freigabe");
+  assert.equal(stepStatuses(pending, start).irdp, "pendingApproval");
+
+  const approved = decide(pending, "approved", "Reviewer", "", now);
+  assert.equal(approved.decidedAt, now.toISOString());
+  assert.deepEqual(approved.completed, {});
+  assert.match(approved.audit.at(-1)!.text, /Wind-down-Periode läuft/);
+  assert.equal(overallStatus(approved, minuteBefore), "Wind-down-Periode");
+  assert.ok(Object.values(stepStatuses(approved, minuteBefore)).every((status) => status === "windDown"));
+  assert.equal(notificationPending(approved, minuteBefore), false);
+  assert.equal(completeStep(approved, "irdp", "Team", undefined, minuteBefore), approved);
+  assert.equal(matchesRegisterFilter(approved, "open", minuteBefore), false);
+  assert.deepEqual(dashboardSummary([approved], [], minuteBefore).runningSteps, []);
+
+  assert.equal(overallStatus(approved, start), "Sperrschritte laufen");
+  assert.equal(stepStatuses(approved, start).irdp, "running");
+  assert.equal(stepStatuses(approved, start).cloud, "waiting");
+  assert.equal(notificationPending(approved, start), true);
+  assert.equal(completeStep(approved, "irdp", "Team", undefined, start).completed.irdp?.by, "Team");
 });
 
 test("reclassification records new ETS category and additional lists in the audit trail", () => {

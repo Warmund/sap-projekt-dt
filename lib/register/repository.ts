@@ -12,7 +12,8 @@ function partnerView(p: PartnerRow): BlockedPartner {
   return {
     id: p.id, bpId: p.bpId, erpId: p.erpId, name: p.name, country: p.country, region: p.region,
     ets: p.ets, sanctionsList: p.sanctionsList, sanctionsLists: p.sanctionsLists.length ? p.sanctionsLists : [p.sanctionsList].filter(Boolean), tags: p.tags, listReference: p.listReference ?? undefined,
-    gtsBlockedAt: p.gtsBlockedAt.toISOString(), gtsDateOnly: p.gtsDateOnly, enteredBy: p.enteredBy, enteredByUserId: p.enteredByUserId ?? undefined,
+    gtsBlockedAt: p.gtsBlockedAt.toISOString(), gtsDateOnly: p.gtsDateOnly, blockingStartsOn: p.blockingStartsOn?.toISOString().slice(0, 10),
+    enteredBy: p.enteredBy, enteredByUserId: p.enteredByUserId ?? undefined,
     decidedBy: p.decidedBy ?? undefined, decidedAt: p.decidedAt?.toISOString(), decision: p.decision,
     decisionComment: p.decisionComment ?? undefined, cloudCustomer: p.cloudCustomer,
     tenants: p.tenants.map(({ lob, product, tenantId, ticket }) => ({ lob, product, tenantId, ticket })),
@@ -39,7 +40,7 @@ export async function readRegister() {
 export type RegisterData = Awaited<ReturnType<typeof readRegister>>;
 export type RegisterCommand =
   | { kind: "create"; partner: BlockedPartner }
-  | { kind: "createFromGts"; bpId: string; tagIds: string[]; sanctionsLists: string[] }
+  | { kind: "createFromGts"; bpId: string; tagIds: string[]; sanctionsLists: string[]; blockingStartsOn?: string }
   | { kind: "createTag"; name: string }
   | { kind: "setTags"; id: string; version: number; tagIds: string[] }
   | { kind: "decide"; id: string; version: number; decision: ReviewDecision; comment: string }
@@ -60,6 +61,15 @@ function validateTagIds(value: unknown): string[] {
   const ids = value.map((id) => text(id, 100));
   if (new Set(ids).size !== ids.length) throw new RegisterError("Ungültige Tag-Auswahl.");
   return ids;
+}
+
+function parseBlockingStart(value: unknown): Date | undefined {
+  if (value === undefined || value === "") return undefined;
+  const message = "Gib ein gültiges Datum für den Beginn der Sperrschritte ein.";
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) throw new RegisterError(message);
+  const day = new Date(value);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) throw new RegisterError(message);
+  return day;
 }
 
 export async function lookupGtsPartner(value: string) {
@@ -121,13 +131,14 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     const listReference = command.kind === "create" || sanctionsLists[0] === p.sanctionsList ? p.listReference : undefined;
     const blockedAt = new Date(p.gtsBlockedAt);
     if (!Number.isFinite(blockedAt.getTime())) throw new RegisterError("Ungültiges Sperrdatum.");
+    const blockingStartsOn = parseBlockingStart(command.kind === "createFromGts" ? command.blockingStartsOn : command.partner.blockingStartsOn);
     const bpId = text(p.bpId, 100);
     try {
       await db.registerPartner.create({ data: {
         bpId, erpId: text(p.erpId, 100), name: text(p.name, 300), country: text(p.country, 100), ets: p.ets,
         sanctionsList: sanctionsLists[0], sanctionsLists, listReference: text(listReference ?? "", 1000, false),
         tags: { connect: tagIds.map((id) => ({ id })) },
-        region: text(p.region ?? "", 100, false), gtsBlockedAt: blockedAt, gtsDateOnly: p.gtsDateOnly,
+        region: text(p.region ?? "", 100, false), gtsBlockedAt: blockedAt, gtsDateOnly: p.gtsDateOnly, blockingStartsOn,
         spl: p.spl, ruItConsultancyBan: p.ruItConsultancyBan, ukraineCrisis: p.ukraineCrisis,
         comment: text(p.comment, 10_000, false), specialCategory: p.specialCategory,
         specialComment: text(p.specialComment ?? "", 2000, false), cloudCustomer: p.cloudCustomer,
@@ -186,10 +197,11 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     if (next === p) throw new RegisterError("Keine Änderung: Wähle eine andere ETS-Kategorie oder ergänze eine Sanktionsliste.");
   } else {
     if (!PERSISTED_STEPS.some((step) => step === command.step)) throw new RegisterError("Ungültiger Sperrschritt.");
-    if (command.step === "notify" ? !notificationPending(p) : stepStatuses(p)[command.step] !== "running") throw new RegisterError("Dieser Schritt ist noch nicht freigegeben oder bereits erledigt.");
+    const now = new Date();
+    if (command.step === "notify" ? !notificationPending(p, now) : stepStatuses(p, now)[command.step] !== "running") throw new RegisterError("Dieser Schritt ist noch nicht freigegeben oder bereits erledigt.");
     if (command.step === "cloud" && !p.tenants.length) throw new RegisterError("Cloud-Tenants fehlen. Cloud-Sperre kann nicht als erledigt bestätigt werden.");
     const result = text(command.result ?? STEP_DEFS[command.step].doneText, 2000);
-    next = completeStep(p, command.step, actor.name, result);
+    next = completeStep(p, command.step, actor.name, result, now);
   }
   const changed = await tx.registerPartner.updateMany({ where: { id, version: command.version }, data: {
     version: { increment: 1 }, decision: next.decision, decidedBy: next.decidedBy,

@@ -26,7 +26,7 @@ import { TableRow } from "@ui5/webcomponents-react/TableRow";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import "@ui5/webcomponents-icons/dist/history.js";
 import { ETS_INFO } from "../../lib/register/mock-data";
-import { AUTO_RESULT, isManualStep, SCG_STEPS, STEP_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS } from "../../lib/register/workflow";
+import { AUTO_RESULT, isManualStep, SCG_STEPS, STEP_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS, windDownActive } from "../../lib/register/workflow";
 import type { BlockedPartner, EtsCategory } from "../../lib/register/types";
 import { approvalRecipients, approvalRequestMail, detailLink, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL, type WorkspaceUser } from "../../lib/register/mail";
 import { listWorkspaceUsers } from "./actions";
@@ -47,6 +47,7 @@ export function RegisterDetail() {
   const status = overallStatus(p);
   const st = stepStatuses(p);
   const pr = progress(p);
+  const startsAfterApproval = windDownActive(p);
 
   const submit = async (decision: "approved" | "sanctionedNoBlock" | "declined") => {
     if (decision !== "approved" && !comment.trim()) { setCommentError(true); return; }
@@ -69,7 +70,7 @@ export function RegisterDetail() {
           {p.decision === "pending" && canEditWorkspace(role) && <section className="rg-approval" aria-labelledby="rg-approval-title">
             <div className="rg-approval-text">
               <Title id="rg-approval-title" level="H2" size="H5">{t("Vier-Augen-Freigabe durch EC Member 2")}</Title>
-              <Text>{t("Erfasst von")} {p.enteredBy} {t("(EC Member 1). Mit der Freigabe starten die Sperrschritte.")}</Text>
+              <Text>{t("Erfasst von")} {p.enteredBy} {t(startsAfterApproval ? "(EC Member 1). Die Freigabe erfolgt jetzt. Die Sperrschritte warten bis zum Fristablauf." : "(EC Member 1). Mit der Freigabe starten die Sperrschritte.")}</Text>
               <Label for="rg-decision-comment" required={commentError}>{t("Kommentar zur Entscheidung")}</Label>
               <Input id="rg-decision-comment" value={comment} valueState={commentError ? "Negative" : "None"}
                 placeholder={t("z. B. nur Zahlungsbeschränkungen, keine Sperre nötig")} onInput={(e) => { setComment(e.target.value); setCommentError(false); }} />
@@ -77,7 +78,7 @@ export function RegisterDetail() {
               {commentError && <MessageStrip design="Negative" hideCloseButton>{t("Gib einen Kommentar ein und wähle die Entscheidung erneut.")}</MessageStrip>}
             </div>
             <div className="rg-approval-buttons">
-              <Button design="Positive" onClick={() => submit("approved")}>{t("Freigeben, Sperrschritte starten")}</Button>
+              <Button design="Positive" onClick={() => submit("approved")}>{t(startsAfterApproval ? "Freigeben" : "Freigeben, Sperrschritte starten")}</Button>
               <Button design="Attention" onClick={() => submit("sanctionedNoBlock")}>{t("Sanktioniert ohne Sperre")}</Button>
               <Button design="Negative" onClick={() => submit("declined")}>{t("Ablehnen")}</Button>
             </div>
@@ -100,10 +101,13 @@ export function RegisterDetail() {
           {p.decision === "declined" && <MessageStrip hideCloseButton design="Information">
             {t("Abgelehnt: keine Sperrschritte. Die Entscheidung steht nur im Audit-Trail (Umgang mit SAP final klären).")}
           </MessageStrip>}
+          {p.blockingStartsOn && (p.decision === "pending" || status === "Wind-down-Periode") && <MessageStrip hideCloseButton design="Information">
+            {t("Sperrschritte frühestens ab {0}", date(p.blockingStartsOn))}
+          </MessageStrip>}
 
           <Section title={t("Sperrschritte mit Status")}
             actions={<>
-              <Text className="rg-muted">{p.decision === "approved" ? t("{0} von {1} erledigt", pr.done, pr.total) : p.decision === "pending" ? t("starten nach der Freigabe") : p.decision === "migrated" ? t("vor Einführung des Tools erledigt") : t("keine Sperrschritte")}</Text>
+              <Text className="rg-muted">{p.decision === "approved" ? t("{0} von {1} erledigt", pr.done, pr.total) : p.decision === "pending" ? t(startsAfterApproval ? "starten nach Freigabe und Fristablauf" : "starten nach der Freigabe") : p.decision === "migrated" ? t("vor Einführung des Tools erledigt") : t("keine Sperrschritte")}</Text>
             </>}>
             <ol className="rg-steps">
               <StepRow nr="0" title={t("Sperre in SAP GTS")} system="GTS" status="done" result={`${p.enteredBy} (EC Member 1), ${p.gtsDateOnly ? date(p.gtsBlockedAt) : dateTime(p.gtsBlockedAt)}`} />
@@ -139,6 +143,7 @@ export function RegisterDetail() {
               <dt>EC Member 1</dt><dd>{p.enteredBy} · {p.gtsDateOnly ? date(p.gtsBlockedAt) : dateTime(p.gtsBlockedAt)} (GTS)</dd>
               <dt>EC Member 2</dt><dd>{p.decision === "migrated" ? t("entfällt (Bestandsfall)") : p.decidedBy ? `${p.decidedBy} · ${dateTime(p.decidedAt!)}` : t("offen")}</dd>
               <dt>{t("Entscheidung")}</dt><dd>{decisionText(p, t)}</dd>
+              {p.blockingStartsOn && <><dt>{t("Ende der Wind-down-Periode")}</dt><dd>{date(p.blockingStartsOn)}</dd></>}
             </dl>
           </Section>
           <Section title={t("Verlauf (Audit-Trail)")}>

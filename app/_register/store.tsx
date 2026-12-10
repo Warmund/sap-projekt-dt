@@ -1,6 +1,6 @@
 "use client";
 import { useLanguage } from "../language";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import type { WorkspaceRole } from "../../lib/roles";
 import { loadRegister, mutateRegister } from "./actions";
@@ -27,7 +27,7 @@ type RegisterState = {
   reclassify: (id: string, ets: EtsCategory, addLists: string[], comment: string) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
   confirmNotifications: (customers: { id: string; version: number }[]) => Promise<boolean>;
-  addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[]) => Promise<string | undefined>;
+  addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[], blockingStartsOn?: string) => Promise<string | undefined>;
   createTag: (name: string) => Promise<{ id: string; name: string } | undefined>;
   setTags: (id: string, tagIds: string[]) => Promise<boolean>;
   updateContact: (c: CountryContact) => Promise<boolean>;
@@ -44,8 +44,20 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const loadVersion = useRef(0);
+  const reset = useCallback(async () => {
+    if (busy.current) return;
+    const request = ++loadVersion.current;
+    try {
+      const fresh = await loadRegister();
+      if (request === loadVersion.current) { setData(fresh); setError(""); }
+    } catch {
+      if (request === loadVersion.current) setError("Laden fehlgeschlagen. Bitte erneut anmelden oder später versuchen.");
+    }
+  }, []);
   const run = async (command: RegisterCommand) => {
     if (busy.current) return null;
+    loadVersion.current++;
     busy.current = true; setSaving(true); setError("");
     try {
       const result = await mutateRegister(command);
@@ -65,17 +77,14 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     reclassify: async (id, ets, addLists, comment) => !!await run({ kind: "reclassify", id, version: version(id), ets, addLists, comment }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
     confirmNotifications: async (customers) => !!await run({ kind: "confirmNotifications", customers }),
-    addPartnerFromGts: async (bpId, tagIds, sanctionsLists) => {
-      const fresh = await run({ kind: "createFromGts", bpId, tagIds, sanctionsLists });
+    addPartnerFromGts: async (bpId, tagIds, sanctionsLists, blockingStartsOn) => {
+      const fresh = await run({ kind: "createFromGts", bpId, tagIds, sanctionsLists, blockingStartsOn });
       return fresh?.partners.find((p) => p.bpId === bpId)?.id;
     },
     createTag: async (name) => (await run({ kind: "createTag", name }))?.tags.find((tag) => tag.name === name.trim()),
     setTags: async (id, tagIds) => !!await run({ kind: "setTags", id, version: version(id), tagIds }),
     updateContact: async (contact) => !!await run({ kind: "contact", contact }),
-    reset: async () => {
-      try { setData(await loadRegister()); setError(""); }
-      catch { setError("Laden fehlgeschlagen. Bitte erneut anmelden oder später versuchen."); }
-    },
+    reset,
   };
   return <Ctx.Provider value={value}>
     {saving && <MessageStrip hideCloseButton>{t("Änderung wird gespeichert …")}</MessageStrip>}

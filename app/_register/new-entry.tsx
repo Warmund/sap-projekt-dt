@@ -7,6 +7,7 @@ import { Title } from "@ui5/webcomponents-react/Title";
 import { Text } from "@ui5/webcomponents-react/Text";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { Input } from "@ui5/webcomponents-react/Input";
+import { DatePicker } from "@ui5/webcomponents-react/DatePicker";
 import { Label } from "@ui5/webcomponents-react/Label";
 import { Link } from "@ui5/webcomponents-react/Link";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -23,7 +24,7 @@ import { TagPicker } from "./tag-picker";
 import { Section } from "./ui";
 
 export function RegisterNewEntry() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { addPartnerFromGts, open, tags } = useRegister();
   const [lists, setLists] = useState<string[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
@@ -32,11 +33,15 @@ export function RegisterNewEntry() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [blockingStartsOn, setBlockingStartsOn] = useState("");
+  const [invalidBlockingDate, setInvalidBlockingDate] = useState(false);
 
   function changeId(value: string) {
     setBpId(value);
     setDraft(null);
     setTagIds([]);
+    setBlockingStartsOn("");
+    setInvalidBlockingDate(false);
     setError("");
   }
 
@@ -63,10 +68,10 @@ export function RegisterNewEntry() {
   }
 
   async function create() {
-    if (!draft || saving) return;
+    if (!draft || saving || invalidBlockingDate) return;
     setSaving(true);
     try {
-      const id = await addPartnerFromGts(draft.bpId, tagIds, lists.map((list) => list.trim()).filter(Boolean));
+      const id = await addPartnerFromGts(draft.bpId, tagIds, lists.map((list) => list.trim()).filter(Boolean), blockingStartsOn || undefined);
       if (id) open("rg-detail", id);
     } finally {
       setSaving(false);
@@ -100,6 +105,21 @@ export function RegisterNewEntry() {
 
       {draft && <>
         <GtsPreview partner={draft} lists={lists} onListsChange={setLists} saving={saving} />
+        <Section title={t("Wind-down-Periode")}>
+          <div className="rg-field">
+            <Label for="f-blocking-start">{t("Beginn der Sperrschritte (optional)")}</Label>
+            <DatePicker id="f-blocking-start" accessibleName={t("Beginn der Sperrschritte (optional)")}
+              accessibleDescriptionRef="f-blocking-start-help"
+              valueFormat="yyyy-MM-dd" displayFormat={language === "de" ? "dd.MM.yyyy" : "MMM d, yyyy"}
+              value={blockingStartsOn} disabled={saving} valueState={invalidBlockingDate ? "Negative" : "None"}
+              valueStateMessage={<span>{t("Gib ein gültiges Datum für den Beginn der Sperrschritte ein.")}</span>}
+              onChange={({ detail }) => {
+                setInvalidBlockingDate(!detail.valid && !!detail.value);
+                if (detail.valid || !detail.value) setBlockingStartsOn(detail.value);
+              }} />
+            <Text id="f-blocking-start-help" className="rg-muted">{t("Die Vier-Augen-Freigabe erfolgt sofort. Die Sperrschritte starten frühestens am angegebenen Datum.")}</Text>
+          </div>
+        </Section>
         <Section title="Tags">
           <TagPicker ids={tagIds} onChange={setTagIds} disabled={saving} />
         </Section>
@@ -109,7 +129,7 @@ export function RegisterNewEntry() {
         {draft && <Text className="rg-muted">{t("Nach dem Anlegen geht der Fall zur Vier-Augen-Freigabe.")}</Text>}
         <div className="rg-actions rg-actions-end">
           <Button design="Transparent" disabled={saving} onClick={() => open("rg-register")}>{t("Abbrechen")}</Button>
-          {draft && <Button design="Emphasized" disabled={saving || loading || !lists.some((list) => list.trim())} onClick={create}>
+          {draft && <Button design="Emphasized" disabled={saving || loading || invalidBlockingDate || !lists.some((list) => list.trim())} onClick={create}>
             {t("Datensatz anlegen, zur Freigabe")}
           </Button>}
         </div>
