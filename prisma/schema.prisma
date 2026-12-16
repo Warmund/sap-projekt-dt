@@ -153,6 +153,7 @@ model RegisterPartner {
   tenants             RegisterTenant[]
   steps               RegisterStep[]
   audit               RegisterAudit[]
+  classifications     RegisterClassification[]
 
   @@index([country])
   @@index([ets, gtsBlockedAt])
@@ -190,6 +191,24 @@ model RegisterAudit {
   at         DateTime        @default(now())
   by         String
   text       String
+
+  @@index([partnerId, at])
+}
+
+/// Einstufungsverlauf: jede Zeile hält fest, wann ein Geschäftspartner auf eine Sanktionsliste kam
+/// oder wie sich die ETS-Kategorie für diese Liste geändert hat. Der aktuelle Stand je Liste ist die jüngste Zeile.
+model RegisterClassification {
+  id          String          @id @default(cuid())
+  partnerId   String
+  partner     RegisterPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  at          DateTime        @default(now())
+  by          String
+  list        String
+  ets         EtsCategory
+  previousEts EtsCategory?
+  source      String          @default("")
+  reference   String?
+  comment     String?
 
   @@index([partnerId, at])
 }
