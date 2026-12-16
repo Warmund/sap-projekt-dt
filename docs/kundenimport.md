@@ -57,6 +57,8 @@ npm run import:customers -- "/pfad/bestandskunden.csv" --migriert
 
 Migration: `prisma/migrations/20261117000000_register/migration.sql`. Sie erstellt ausschließlich neue Tabellen, Enums, Indizes und Fremdschlüssel; bestehende Auth-Tabellen werden nicht verändert. Im Vercel-Build erzeugt der vorhandene `postinstall` den Prisma-Client. Migrationen werden weiterhin explizit ausgeführt.
 
+Seit 16.12.2026 legt der Import je Kunde zusätzlich einen ersten Eintrag im Einstufungsverlauf (`RegisterClassification`) mit der Platzhalterliste „Nicht angegeben (CSV)“, der ETS-Kategorie aus der CSV und der Quelle „CSV-Import“ an. Die Migration `20261216000000_register_classifications` ergänzt diesen Eintrag für bereits importierte Kunden (Quelle „Bestand (Migration)“).
+
 ## Verifikation
 
 Am 17.11.2026:
