@@ -33,8 +33,11 @@ export function Administration({ view, canEdit, currentUserId, onSelect }: {
       <Tab text={t("Sperrfälle")} data-key="admin-imports" selected={view === "admin-imports"}>
         <div className="rg-page">
           <Section title={t("Geschäftspartner und Sperrfälle")}
-            actions={canEdit && <Button onClick={() => open("rg-new")}>{t("Neuer Datensatz aus GTS")}</Button>}>
-            <Text>{t("Geplanter Import aus einem Datenprodukt für SAP GTS. Benötigt werden Geschäftspartner-ID, Sperrdatum, ETS-Kategorie und Sanktionsliste. Bis zur Anbindung stehen der CSV-Import und die simulierte Erfassung zur Verfügung.")}</Text>
+            actions={canEdit && <div className="rg-actions">
+              <Button onClick={() => open("rg-new")}>{t("Neuer Datensatz aus GTS")}</Button>
+              <Button onClick={() => open("rg-import")}>{t("Weitere Sanktionsliste importieren")}</Button>
+            </div>}>
+            <Text>{t("Geplanter Import aus einem Datenprodukt für SAP GTS. Benötigt werden Geschäftspartner-ID, Sperrdatum, ETS-Kategorie und Sanktionsliste. Bis zur Anbindung stehen der CSV-Import, die simulierte Erfassung und der Listenimport mit einer Demo-Liste zur Verfügung.")}</Text>
           </Section>
         </div>
       </Tab>
