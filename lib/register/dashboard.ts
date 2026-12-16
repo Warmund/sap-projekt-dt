@@ -1,10 +1,10 @@
 import type { BlockedPartner, CountryContact } from "./types";
-import { CONTACT_CHECK_INTERVAL_DAYS, daysSince, stepStatuses, STEP_ORDER } from "./workflow";
+import { CONTACT_CHECK_INTERVAL_DAYS, currentListings, daysSince, stepStatuses, STEP_ORDER } from "./workflow";
 
 export const REGISTER_FILTERS = {
   all: "Alle Kunden", pending: "Zur Freigabe", open: "Offene Sperrschritte",
   approved: "Freigegebene Fälle", noBlock: "Sanktioniert ohne Sperre", migrated: "Migrierte Bestandsfälle",
-  cloudMissing: "Cloud-Kunden ohne Tenant-Daten",
+  cloudMissing: "Cloud-Kunden ohne Tenant-Daten", multiList: "Kunden auf mehreren Sanktionslisten",
 };
 export type RegisterFilter = keyof typeof REGISTER_FILTERS;
 export function matchesRegisterFilter(p: BlockedPartner, filter: RegisterFilter, now = new Date()) {
@@ -14,6 +14,7 @@ export function matchesRegisterFilter(p: BlockedPartner, filter: RegisterFilter,
     case "noBlock": return p.decision === "sanctionedNoBlock";
     case "migrated": return p.decision === "migrated";
     case "cloudMissing": return p.cloudCustomer && p.tenants.length === 0;
+    case "multiList": return currentListings(p).length > 1;
     case "open": return Object.values(stepStatuses(p, now)).some((s) => s === "running" || s === "waiting");
     default: return true;
   }
@@ -27,7 +28,7 @@ export function dashboardSummary(partners: BlockedPartner[], contacts: CountryCo
   const years = [...new Set(partners.map((p) => p.gtsBlockedAt.slice(0, 4)))].sort();
   return {
     total: partners.length, pending: count("pending"), approved: count("approved"), noBlock: count("noBlock"), migrated: count("migrated"),
-    cloudMissing: count("cloudMissing"), runningSteps, years,
+    cloudMissing: count("cloudMissing"), multiList: count("multiList"), runningSteps, years,
     dueContacts: contacts.filter((c) => !c.lastChecked || daysSince(c.lastChecked, now) >= CONTACT_CHECK_INTERVAL_DAYS).length,
   };
 }

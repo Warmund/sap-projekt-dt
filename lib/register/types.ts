@@ -16,6 +16,16 @@ export type Tenant = { lob: string; product: string; tenantId: string; ticket: s
 
 export type AuditEntry = { at: string; text: string; by: string };
 
+/** Ein Eintrag im Einstufungsverlauf: Kunde kam auf eine Liste oder die ETS-Kategorie für diese Liste hat sich geändert. */
+export type Classification = {
+  at: string; by: string; list: string; ets: EtsCategory; previousEts?: EtsCategory;
+  /** Herkunft, z. B. „GTS (simuliert)“, „Manuell“, „Listenimport: …“, „CSV-Import“. */
+  source: string; reference?: string; comment?: string;
+};
+
+/** Aktueller Stand je Sanktionsliste, abgeleitet aus dem Einstufungsverlauf. */
+export type Listing = { list: string; ets: EtsCategory; since: string; changedAt: string; source: string; reference?: string };
+
 export type BlockedPartner = {
   id: string;
   bpId: string;
@@ -54,6 +64,8 @@ export type BlockedPartner = {
   /** Erledigte Sperrschritte mit Rückmeldung. */
   completed: Partial<Record<StepKey, { at: string; by: string; result: string }>>;
   audit: AuditEntry[];
+  /** Einstufungsverlauf, älteste zuerst. Fehlt er, gilt ets je Eintrag in sanctionsLists. */
+  classifications?: Classification[];
 };
 
 export type CountryContact = {

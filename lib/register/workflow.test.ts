@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
-import { approvalRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
-import { completeStep, CSV_LIST_PLACEHOLDER, decide, migrate, notificationPending, overallStatus, reclassify, stepStatuses } from "./workflow";
+import { approvalRecipients, completionMail, completionRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
+import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, RESTART_TEXT, stepStatuses } from "./workflow";
+import { EXTERNAL_LISTS, classifyFromList, planListImport } from "./lists";
 import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
 
@@ -64,18 +65,87 @@ test("wind-down cases can be approved immediately and enter the team queue on th
   assert.equal(completeStep(approved, "irdp", "Team", undefined, start).completed.irdp?.by, "Team");
 });
 
-test("reclassification records new ETS category and additional lists in the audit trail", () => {
+test("each sanctions list keeps its own ETS category and the history shows every change", () => {
   const blocked = decide(base, "approved", "Reviewer", "", now);
-  const next = reclassify(blocked, "ETS4", [" US-SDN-Liste ", "EU-Sanktionsliste", ""], "EC", "Listenupdate", now);
-  assert.equal(next.ets, "ETS4");
-  assert.deepEqual(next.sanctionsLists, ["EU-Sanktionsliste", "US-SDN-Liste"]);
-  assert.equal(next.decision, "approved");
-  assert.deepEqual(next.completed, blocked.completed);
-  assert.equal(next.audit.at(-1)!.text, "Einstufung geändert: ETS3 → ETS4; Sanktionsliste ergänzt: US-SDN-Liste (Listenupdate)");
-  assert.equal(reclassify(next, "ETS4", ["US-SDN-Liste"], "EC", "", now), next);
+  assert.deepEqual(currentListings(blocked).map(({ list, ets }) => ({ list, ets })), [{ list: "EU-Sanktionsliste", ets: "ETS3" }]);
+  const added = classify(blocked, { list: " US-SDN-Liste ", ets: "ETS4", by: "EC", source: "Manuell", comment: "Listenupdate" }, now);
+  assert.equal(added.ets, "ETS4");
+  assert.deepEqual(added.sanctionsLists, ["EU-Sanktionsliste", "US-SDN-Liste"]);
+  assert.deepEqual(etsCategories(added), ["ETS3", "ETS4"]);
+  assert.equal(added.decision, "approved");
+  assert.deepEqual(added.completed, blocked.completed);
+  assert.equal(added.audit.at(-1)!.text, "Sanktionsliste ergänzt: US-SDN-Liste (ETS4) (Manuell, Listenupdate)");
+  // Derived starting point plus the new entry.
+  assert.deepEqual(classificationHistory(added).map(({ list, ets, previousEts }) => [list, ets, previousEts]), [["EU-Sanktionsliste", "ETS3", undefined], ["US-SDN-Liste", "ETS4", undefined]]);
+  assert.equal(classify(added, { list: "US-SDN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now), added);
+  const later = new Date("2026-12-12T10:00:00.000Z");
+  const changed = classify(added, { list: "EU-Sanktionsliste", ets: "ETS5", by: "EC", source: "Manuell" }, later);
+  assert.equal(changed.ets, "ETS5");
+  assert.deepEqual(etsCategories(changed), ["ETS4", "ETS5"]);
+  assert.equal(changed.audit.at(-1)!.text, "Einstufung geändert: EU-Sanktionsliste: ETS3 → ETS5 (Manuell)");
+  const eu = currentListings(changed).find((listing) => listing.list === "EU-Sanktionsliste")!;
+  assert.equal(eu.since, base.gtsBlockedAt);
+  assert.equal(eu.changedAt, later.toISOString());
+  assert.equal(classificationHistory(changed).at(-1)!.previousEts, "ETS3");
   const csv = { ...base, sanctionsList: CSV_LIST_PLACEHOLDER, sanctionsLists: [CSV_LIST_PLACEHOLDER] };
-  assert.deepEqual(reclassify(csv, "ETS3", ["UN-Liste"], "EC", "", now).sanctionsLists, ["UN-Liste"]);
-  assert.deepEqual(reclassify(csv, "ETS4", [], "EC", "", now).sanctionsLists, [CSV_LIST_PLACEHOLDER]);
+  assert.deepEqual(classify(csv, { list: "UN-Liste", ets: "ETS3", by: "EC", source: "Manuell" }, now).sanctionsLists, ["UN-Liste"]);
+  assert.deepEqual(classify(csv, { list: CSV_LIST_PLACEHOLDER, ets: "ETS4", by: "EC", source: "Manuell" }, now).sanctionsLists, [CSV_LIST_PLACEHOLDER]);
+});
+
+test("reclassification can start the blocking steps directly for sanctioned-without-block cases (#62)", () => {
+  const noBlock = decide(base, "sanctionedNoBlock", "Reviewer", "nur Auflagen", now);
+  const plain = classify(noBlock, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now);
+  assert.equal(plain.decision, "sanctionedNoBlock");
+  const restarted = classify(noBlock, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now);
+  assert.equal(restarted.decision, "approved");
+  assert.equal(overallStatus(restarted, now), "Sperrschritte laufen");
+  assert.equal(stepStatuses(restarted, now).suser, "running");
+  assert.equal(restarted.completed.ticketsShn?.by, "System");
+  assert.ok(restarted.audit.some((entry) => entry.text.startsWith("Bestätigt als sanktioniert ohne Sperre")));
+  assert.ok(restarted.audit.some((entry) => entry.text === `${RESTART_TEXT}: UK-Liste (ETS4)`));
+  // Approved and pending cases are not restarted.
+  const approved = decide(base, "approved", "Reviewer", "", now);
+  assert.equal(classify(approved, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now).decision, "approved");
+  assert.equal(classify(base, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now).decision, "pending");
+});
+
+test("the last completed step closes the block and records it (BL-034)", () => {
+  let p = decide({ ...base, cloudCustomer: false }, "approved", "Reviewer", "", now);
+  for (const step of ["suser", "irdp", "bcp", "notify"] as const) p = completeStep(p, step, "Team", undefined, now);
+  assert.equal(overallStatus(p, now), "Abgeschlossen");
+  assert.equal(p.audit.at(-1)!.text, COMPLETED_TEXT);
+  assert.equal(p.audit.filter((entry) => entry.text === COMPLETED_TEXT).length, 1);
+  assert.equal(completedAt(p, now), now.toISOString());
+  const users = [
+    { id: "ec", name: "EC", email: "ec@example.com", role: "export-control" },
+    { id: "viewer", name: "Viewer", email: "viewer@example.com", role: "display-only" },
+    { id: "scg", name: "SCG", email: "scg@example.com", role: "scg" },
+  ];
+  assert.deepEqual(completionRecipients(users).map((user) => user.id), ["ec", "scg"]);
+  const mail = completionMail(p, completionRecipients(users), "EC", "https://example.test", t);
+  assert.ok(mailtoHref(mail).startsWith("mailto:ec@example.com,scg@example.com?subject="));
+  assert.ok(mail.body.includes("alle Sperrschritte sind erledigt"));
+});
+
+test("list import plan matches by BP ID or name and offers a restart only for sanctioned-without-block cases", () => {
+  const list = EXTERNAL_LISTS[0];
+  const [first, second] = list.entries;
+  const known = { ...base, id: "k1", bpId: first.bpId, decision: "approved" as const };
+  const noBlock = decide({ ...base, id: "k2", bpId: "other-id", name: second.name.toUpperCase().replace(",", "") }, "sanctionedNoBlock", "Reviewer", "x", now);
+  const plan = planListImport(list, [known, noBlock]);
+  assert.equal(plan[0].action, "addList");
+  assert.equal(plan[0].canStartBlocking, false);
+  assert.equal(plan[1].action, "addList");
+  assert.equal(plan[1].partner?.id, "k2");
+  assert.equal(plan[1].canStartBlocking, true);
+  assert.ok(plan.slice(2).every((item) => item.action === "new"));
+  const imported = classifyFromList(known, list, first, "EC", false, now);
+  assert.equal(imported.classifications!.at(-1)!.reference, first.reference);
+  assert.equal(planListImport(list, [imported])[0].action, "unchanged");
+  const changed = { ...imported, classifications: imported.classifications!.map((entry) => entry.list === list.name ? { ...entry, ets: "ETS3" as const } : entry) };
+  const again = planListImport(list, [changed])[0];
+  assert.equal(again.action, "changeEts");
+  assert.equal(again.previousEts, "ETS3");
 });
 
 test("mail drafts: approval goes to other Export Control users, S-User mail to the embargo team", () => {
