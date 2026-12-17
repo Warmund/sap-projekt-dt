@@ -79,12 +79,22 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "cloud" }, reviewer), /Cloud-Tenants fehlen/);
     assert.equal(p.audit.length, 7);
     assert.equal(p.decision, "approved");
-    await db.registerPartner.update({ where: { id: p.id }, data: {
-      tenants: { create: { lob: "Test LoB", product: "Test Product", tenantId: "test-tenant", ticket: "test-ticket" } },
-    } });
+    const tenant = { lob: "Test LoB", product: "Test Product", tenantId: "test-tenant", ticket: "test-ticket" };
+    await changeRegister({ kind: "addTenant", id: p.id, version: p.version!, tenant: { ...tenant, tenantId: "wrong-tenant" } }, reviewer);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    await changeRegister({ kind: "removeTenant", id: p.id, version: p.version!, tenantId: "wrong-tenant" }, reviewer);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    await changeRegister({ kind: "addTenant", id: p.id, version: p.version!, tenant }, reviewer);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.deepEqual(p.tenants, [tenant]);
+    await assert.rejects(changeRegister({ kind: "addTenant", id: p.id, version: p.version!, tenant }, reviewer), /schon erfasst/);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.ok(p.audit.some((entry) => entry.text === "Cloud-Tenant entfernt: wrong-tenant"));
+    assert.ok(p.audit.some((entry) => entry.text === "Cloud-Tenant ergänzt: test-tenant (Test Product, Test LoB)"));
     await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "cloud" }, reviewer);
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
     assert.equal(p.completed.cloud?.by, reviewer.name);
+    await assert.rejects(changeRegister({ kind: "removeTenant", id: p.id, version: p.version!, tenantId: "test-tenant" }, reviewer), /schon bestätigt/);
     assert.equal(stepStatuses(p).suser, "running");
     await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "suser" }, reviewer);
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;

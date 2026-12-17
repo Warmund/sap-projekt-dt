@@ -4,7 +4,7 @@ import { Prisma } from "../generated/prisma/client";
 import { classify, completeStep, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
 import { classifyFromList, findExternalList, listSource, planListImport, type ExternalList } from "./lists";
 import { parseListRows, TEMPLATE_COLUMNS, uploadedList, validListName, MAX_UPLOAD_ROWS } from "./list-upload";
-import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "./types";
+import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "./types";
 
 export class RegisterError extends Error {}
 
@@ -55,6 +55,8 @@ export type RegisterCommand =
   | { kind: "importList"; listId: string; startBlockingBpIds: string[] }
   | { kind: "importUploadedList"; name: string; fileName: string; entries: UploadedEntryInput[]; startBlockingBpIds: string[] }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
+  | { kind: "addTenant"; id: string; version: number; tenant: Tenant }
+  | { kind: "removeTenant"; id: string; version: number; tenantId: string }
   | { kind: "confirmNotifications"; customers: { id: string; version: number }[] }
   | { kind: "contact"; contact: CountryContact };
 
@@ -166,6 +168,10 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     }
     return;
   }
+  if (command.kind === "addTenant" || command.kind === "removeTenant") {
+    await changeTenants(command, actor);
+    return;
+  }
   if (command.kind === "confirmNotifications") {
     if (!Array.isArray(command.customers) || !command.customers.length) throw new RegisterError("Wähle mindestens einen Kunden aus.");
     const customers = command.customers.map((customer) => ({ id: text(customer?.id), version: customer?.version }));
@@ -190,6 +196,35 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
   if (!["decide", "complete", "migrate", "reclassify"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
   if (command.kind === "complete" && command.step === "notify") throw new RegisterError("Bestätige den Versand unter „Benachrichtigungen“.");
   await db.$transaction((tx) => changePartner(tx, command, actor));
+}
+
+/** Cloud-Tenants je Kunde pflegen, solange die Cloud-Sperre nicht bestätigt ist. */
+async function changeTenants(command: Extract<RegisterCommand, { kind: "addTenant" | "removeTenant" }>, actor: { id: string; name: string }) {
+  const id = text(command.id);
+  if (!Number.isSafeInteger(command.version) || command.version < 0) throw new RegisterError("Ungültige Datensatzversion.");
+  const tenant = command.kind === "addTenant" ? {
+    lob: text(command.tenant?.lob, 200), product: text(command.tenant?.product, 200),
+    tenantId: text(command.tenant?.tenantId, 200), ticket: text(command.tenant?.ticket ?? "", 500, false),
+  } : null;
+  const tenantId = tenant ? tenant.tenantId : text(command.kind === "removeTenant" ? command.tenantId : "", 200);
+  try {
+    await db.$transaction(async (tx) => {
+      const row = await tx.registerPartner.findUniqueOrThrow({ where: { id }, include });
+      const p = partnerView(row);
+      if (!p.cloudCustomer) throw new RegisterError("Tenants gibt es nur bei Cloud-Kunden.");
+      if (p.completed.cloud) throw new RegisterError("Die Cloud-Sperre ist schon bestätigt. Tenants lassen sich nicht mehr ändern.");
+      if (!tenant && !p.tenants.some((t) => t.tenantId === tenantId)) throw new RegisterError("Diesen Tenant gibt es bei diesem Kunden nicht.");
+      const changed = await tx.registerPartner.updateMany({ where: { id, version: command.version }, data: { version: { increment: 1 } } });
+      if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
+      if (tenant) await tx.registerTenant.create({ data: { partnerId: id, ...tenant } });
+      else await tx.registerTenant.delete({ where: { partnerId_tenantId: { partnerId: id, tenantId } } });
+      const entry = tenant ? `Cloud-Tenant ergänzt: ${tenant.tenantId} (${tenant.product}, ${tenant.lob})` : `Cloud-Tenant entfernt: ${tenantId}`;
+      await tx.registerAudit.create({ data: { partnerId: id, by: actor.name, text: entry } });
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new RegisterError("Diese Tenant-ID ist bei diesem Kunden schon erfasst.");
+    throw error;
+  }
 }
 
 type PartnerCommand = Extract<RegisterCommand, { kind: "decide" | "complete" | "migrate" | "reclassify" }>;
