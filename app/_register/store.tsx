@@ -1,6 +1,6 @@
 "use client";
 import { useLanguage } from "../language";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import type { WorkspaceRole } from "../../lib/roles";
 import { loadRegister, mutateRegister } from "./actions";
@@ -46,6 +46,11 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
   const [data, setData] = useState(initialData);
   const [registerFilter, setRegisterFilter] = useState<RegisterFilter>("all");
   const [selectedId, setSelectedId] = useState(initialPartnerId);
+  useEffect(() => {
+    const onPop = () => { const id = new URL(window.location.href).searchParams.get("case"); if (id) setSelectedId(id); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);

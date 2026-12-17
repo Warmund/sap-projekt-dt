@@ -1,6 +1,6 @@
 "use client";
 import { useLanguage } from "../language";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DynamicPage } from "@ui5/webcomponents-react/DynamicPage";
 import { DynamicPageTitle } from "@ui5/webcomponents-react/DynamicPageTitle";
 import { Title } from "@ui5/webcomponents-react/Title";
@@ -35,12 +35,16 @@ export function RegisterList() {
   return <RegisterResults key={registerFilter} />;
 }
 
+let lastView = { query: "", sort: "date-desc", filters: emptyFilters };
+
 function RegisterResults() {
   const { t, date, language } = useLanguage();
   const { partners, open, registerFilter, setRegisterFilter } = useRegister();
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState("date-desc");
-  const [filters, setFilters] = useState(emptyFilters);
+  // Suche, Sortierung und Filter bleiben erhalten, wenn man aus einem Kunden zurückkommt.
+  const [query, setQuery] = useState(() => lastView.query);
+  const [sort, setSort] = useState(() => lastView.sort);
+  const [filters, setFilters] = useState(() => lastView.filters);
+  useEffect(() => { lastView = { query, sort, filters }; }, [query, sort, filters]);
   const activeCount = [filters.country, filters.ets, filters.list, filters.cloud, filters.status, filters.from || filters.to].filter(Boolean).length;
   const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
   const q = query.trim().toLowerCase();

@@ -1,4 +1,6 @@
 "use client";
+import { ListNameInput } from "./list-name-input";
+import { listNameProblem } from "../../lib/register/lists";
 import { translateAudit, translateStepResult } from "../../lib/i18n/messages";
 import { canEditWorkspace } from "../../lib/roles";
 import { useLanguage } from "../language";
@@ -28,6 +30,7 @@ import { TableRow } from "@ui5/webcomponents-react/TableRow";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import "@ui5/webcomponents-icons/dist/history.js";
 import "@ui5/webcomponents-icons/dist/delete.js";
+import "@ui5/webcomponents-icons/dist/nav-back.js";
 import "@ui5/webcomponents-icons/dist/add.js";
 import { ETS_INFO } from "../../lib/register/mock-data";
 import { AUTO_RESULT, restartedAfterReclassification, classificationHistory, completedAt, currentListings, etsCategories, isManualStep, RESTARTABLE_DECISIONS, SCG_STEPS, STEP_ORDER, ETS_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS, windDownActive } from "../../lib/register/workflow";
@@ -63,7 +66,8 @@ export function RegisterDetail() {
   return <DynamicPage hidePinButton className="app-page"
     titleArea={<DynamicPageTitle
       breadcrumbs={<Link accessibleRole="Button" onClick={() => open("rg-register")}>{t("Register")}</Link>}
-      heading={<div className="rg-title-row"><Title level="H1" size="H3">{p.name}</Title><StatusBadge status={status} />{p.cloudCustomer && <StatusBadgeCloud />}</div>}
+      heading={<div className="rg-title-row"><Button icon="nav-back" design="Transparent" tooltip={t("Zurück zum Register")} accessibleName={t("Zurück zum Register")}
+        onClick={() => open("rg-register")} /><Title level="H1" size="H3">{p.name}</Title><StatusBadge status={status} />{p.cloudCustomer && <StatusBadgeCloud />}</div>}
       subheading={<Text>{t("BP")} {p.bpId} · {t(p.country)} · {etsCategories(p).join(", ")} · {currentListings(p).map((listing) => t(listing.list)).join(", ")} {t("· in GTS gesperrt am")} {p.gtsDateOnly ? date(p.gtsBlockedAt) : dateTime(p.gtsBlockedAt)}</Text>} />}>
     <TabContainer onTabSelect={({ detail }) => setTab(detail.tab.dataset.key === "master" ? "master" : "workflow")}>
       <Tab text={t("Sperrablauf")} data-key="workflow" selected={tab === "workflow"}>
@@ -386,7 +390,7 @@ function ReclassifyForm({ p }: { p: BlockedPartner }) {
   const [startBlocking, setStartBlocking] = useState(false);
   const [saving, setSaving] = useState(false);
   const list = choice === NEW_LIST ? newList.trim() : choice;
-  const changed = !!list && (!known || known.ets !== ets);
+  const changed = !!list && (!known || known.ets !== ets) && (!!known || !listNameProblem(list));
   const restartable = RESTARTABLE_DECISIONS.includes(p.decision);
   const save = async () => {
     if (!changed || saving) return;
@@ -410,8 +414,8 @@ function ReclassifyForm({ p }: { p: BlockedPartner }) {
       </div>
       {choice === NEW_LIST && <div className="rg-field">
         <Label for="rg-reclassify-new" required>{t("Name der neuen Liste")}</Label>
-        <Input id="rg-reclassify-new" value={newList} maxlength={300} disabled={saving} accessibleName={t("Name der neuen Liste")}
-          placeholder={t("z. B. UN-Sanktionsliste")} onInput={(event) => setNewList(event.target.value)} />
+        <ListNameInput id="rg-reclassify-new" value={newList} disabled={saving} accessibleName={t("Name der neuen Liste")}
+          placeholder={t("Liste wählen oder eintippen")} onChange={setNewList} />
       </div>}
       <div className="rg-field">
         <Label for="rg-reclassify-ets">{t("ETS-Kategorie für diese Liste")}</Label>
