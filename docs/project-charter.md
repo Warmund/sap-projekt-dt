@@ -10,6 +10,7 @@
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 17.12.2026 | Listennamen mit Vorschlägen bekannter Sanktionslisten; ETS-Kategorien als Listenname werden abgelehnt. Zurück-Pfeil im Kunden, Suche und Filter im Register bleiben erhalten, Browser-Zurück wechselt zwischen Ansichten. | 5.34 |
 | Agent | 17.12.2026 | Kunde lässt sich mit Pflicht-Begründung von einer Sanktionsliste nehmen (Delisting). Der Verlauf bleibt vollständig, mindestens eine Liste bleibt; die Aufhebung einer ganzen Sperre ist offen und mit SAP zu klären. | 5.33 |
 | Agent | 17.12.2026 | Cloud-Tenants lassen sich im Kunden erfassen und entfernen, bis die Cloud-Sperre bestätigt ist (Audit-Eintrag je Änderung). Ohne Tenants zeigt Partner Teams einen Hinweis statt der Bestätigung. Fehlermeldungen im Register werden über der Kopfzeile angezeigt statt verdeckt. | 5.32 |
 | Agent | 17.12.2026 | Listenimport um eigene Dateien erweitert: Upload von Excel oder CSV mit Vorlage (Pflicht: Name, Land, ETS-Kategorie), Zeilenprüfung und Vorschau. Neue Fälle nur mit BP-ID; ohne BP-ID werden nur bekannte Kunden über den Namen ergänzt. Format der SAP-Listen ist mit SAP zu klären. | 5.31 |
