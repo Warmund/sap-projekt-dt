@@ -27,6 +27,7 @@ async function main() {
         sanctionsList: "Nicht angegeben (CSV)", sanctionsLists: ["Nicht angegeben (CSV)"],
         tags: row.specialCategory === "SR" ? { connect: { id: "successroom" } } : undefined,
         ...(migrated ? { decision: "migrated" as const, decidedBy: "CSV-Import", decidedAt: new Date(), decisionComment: "Bestandsfall aus CSV-Import" } : {}),
+        classifications: { create: { at: row.gtsBlockedAt, by: "CSV-Import", list: "Nicht angegeben (CSV)", ets: row.ets, source: "CSV-Import" } },
         audit: { create: [
           { by: "CSV-Import", text: `Aus ${sourceFile}, Datensatz ${row.sourceRow} übernommen. CRM als BP-ID; Freigabe und Sperrschritte nicht in der Quelle enthalten.` },
           ...(migrated ? [{ by: "CSV-Import", text: `${MIGRATED_TEXT}: Bestandsfall aus CSV-Import` }] : []),

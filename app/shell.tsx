@@ -20,6 +20,7 @@ import "@ui5/webcomponents-icons/dist/question-mark.js";
 import "@ui5/webcomponents-icons/dist/bar-chart.js";
 import "@ui5/webcomponents-icons/dist/list.js";
 import "@ui5/webcomponents-icons/dist/add-document.js";
+import "@ui5/webcomponents-icons/dist/compare.js";
 import "@ui5/webcomponents-icons/dist/contacts.js";
 import "@ui5/webcomponents-icons/dist/email.js";
 import "@ui5/webcomponents-icons/dist/people-connected.js";
@@ -31,6 +32,7 @@ import { RegisterProvider } from "./_register/store";
 import { RegisterDashboard } from "./_register/dashboard";
 import { RegisterList } from "./_register/register-list";
 import { RegisterNewEntry } from "./_register/new-entry";
+import { RegisterListImport } from "./_register/list-import";
 import { RegisterDetail } from "./_register/detail";
 import { RegisterNotifications } from "./_register/notifications";
 import { RegisterTasks } from "./_register/tasks";
@@ -96,6 +98,7 @@ export function Shell({ user, initialRegister, initialView, initialPartnerId }: 
       case "rg-dashboard": return <RegisterDashboard />;
       case "rg-register": return <RegisterList />;
       case "rg-new": return canEdit ? <RegisterNewEntry /> : <RegisterDashboard />;
+      case "rg-import": return canEdit ? <RegisterListImport /> : <RegisterDashboard />;
       case "rg-detail": return <RegisterDetail />;
       case "rg-notifications": return <RegisterNotifications />;
       case "rg-tasks": return <RegisterTasks />;
@@ -131,6 +134,7 @@ export function Shell({ user, initialRegister, initialView, initialPartnerId }: 
         </SideNavigationGroup>
         {canEdit && <SideNavigationGroup text="Administration" expanded>
           <SideNavigationItem text={t("Neuer Datensatz")} icon="add-document" data-key="rg-new" selected={view === "rg-new"} />
+          <SideNavigationItem text={t("Listenimport")} icon="compare" data-key="rg-import" selected={view === "rg-import"} />
         </SideNavigationGroup>}
         <SideNavigationItem text={t("Einstellungen")} icon="action-settings" data-key="settings" selected={view === "settings"} />
       </SideNavigation>}>

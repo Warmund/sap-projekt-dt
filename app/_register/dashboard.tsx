@@ -17,7 +17,7 @@ import { TableHeaderCell } from "@ui5/webcomponents-react/TableHeaderCell";
 import { TableRow } from "@ui5/webcomponents-react/TableRow";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import { ETS_INFO } from "../../lib/register/mock-data";
-import { CONTACT_CHECK_INTERVAL_DAYS, overallStatus, progress, STEP_DEFS } from "../../lib/register/workflow";
+import { CONTACT_CHECK_INTERVAL_DAYS, etsCategories, overallStatus, progress, STEP_DEFS } from "../../lib/register/workflow";
 import { useRegister } from "./store";
 import { BarList, countBy, KpiTile, Section, StatusBadge } from "./ui";
 
@@ -57,6 +57,7 @@ export function RegisterDashboard() {
           <KpiTile title={t("Freigegebene Fälle")} value={summary.approved} sub={t("Vier-Augen-Prüfung abgeschlossen, mit Sperrschritten")} onClick={() => openRegister("approved")} />
           <KpiTile title={t("Sanktioniert ohne Sperre")} value={summary.noBlock} sub={t("Bestätigte Fälle ohne Sperrschritte")} onClick={() => openRegister("noBlock")} />
           <KpiTile title={t("Migrierte Bestandsfälle")} value={summary.migrated} sub={t("Vor Einführung des Tools gesperrt")} onClick={() => openRegister("migrated")} />
+          <KpiTile title={t("Auf mehreren Sanktionslisten")} value={summary.multiList} sub={t("Kunden mit mehr als einer Liste und ETS-Kategorie")} onClick={() => openRegister("multiList")} />
         </div>
       </Section>
 
@@ -82,7 +83,7 @@ export function RegisterDashboard() {
       <div className="rg-three-col">
         <Section title={t("Nach Land")}><BarList label={t("Sperren nach Land")} rows={countBy(partners, (p) => p.country)} /></Section>
         <Section title={t("Nach ETS-Kategorie")} sub={t("laut Pocket Guide Export Control, Stand Juli 2026")}>
-          <BarList label={t("Sperren nach ETS-Kategorie")} rows={countBy(partners, (p) => p.ets).map((r) => ({ ...r, hint: ETS_INFO[r.label as keyof typeof ETS_INFO] }))} />
+          <BarList label={t("Sperren nach ETS-Kategorie")} rows={countBy(partners.flatMap((p) => etsCategories(p)), (ets) => ets).map((r) => ({ ...r, hint: ETS_INFO[r.label as keyof typeof ETS_INFO] }))} />
         </Section>
         <Section title={t("Offene Sperrschritte nach Art")}>
           <BarList label={t("Offene Sperrschritte nach Art")} rows={countBy(runningSteps, (s) => STEP_DEFS[s].label)} />

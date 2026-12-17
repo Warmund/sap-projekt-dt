@@ -1,6 +1,6 @@
 // Excel-Export der Stammdaten, unabhängig von React. Die Bausteine liefern Tabellenblätter, der Browser-Teil lädt sie herunter.
 import type { BlockedPartner, CountryContact } from "./types";
-import { formatDate, overallStatus } from "./workflow";
+import { classificationHistory, etsCategories, formatDate, formatDateTime, overallStatus } from "./workflow";
 
 type Translator = (message: string, ...args: (string | number | undefined)[]) => string;
 type Cell = { value: string | number | boolean | Date; type?: StringConstructor | NumberConstructor | BooleanConstructor | DateConstructor; fontWeight?: "bold"; format?: string; wrap?: boolean; align?: "left" } | null;
@@ -26,12 +26,12 @@ function sheet(name: string, headers: string[], rows: Cell[][], widths: number[]
 /** Blatt "Stammdaten": eine Zeile je Geschäftspartner, Spalten wie auf dem Detailbildschirm. */
 export function partnersSheet(partners: BlockedPartner[], t: Translator): Sheet {
   const headers = [
-    t("Geschäftspartner"), t("BP-ID (GTS)"), t("ERP-ID"), t("Land"), t("Region"), t("ETS-Kategorie"), t("Sanktionsliste"),
+    t("Geschäftspartner"), t("BP-ID (GTS)"), t("ERP-ID"), t("Land"), t("Region"), t("ETS-Kategorien"), t("Sanktionsliste"),
     t("Referenz auf Listeneintrag"), "SPL", "RU IT Consultancy Ban", t("Ukraine Crisis"), t("Cloud-Kunde"), t("Tenants"),
     t("Sonderkategorie"), "Tags", t("GTS-Sperre"), t("Status"), t("Kommentar"),
   ];
   const rows = partners.map((p): Cell[] => [
-    text(p.name), text(p.bpId), text(p.erpId), text(t(p.country)), text(p.region), text(p.ets),
+    text(p.name), text(p.bpId), text(p.erpId), text(t(p.country)), text(p.region), text(etsCategories(p).join(", ")),
     text((p.sanctionsLists ?? [p.sanctionsList]).map((value) => t(value)).join(", ")), text(p.listReference),
     yesNo(p.spl, t), yesNo(p.ruItConsultancyBan, t), yesNo(p.ukraineCrisis, t), yesNo(p.cloudCustomer, t), { value: p.tenants.length, type: Number },
     text(p.specialCategory ? t(p.specialCategory) : ""), text(p.tags?.map((tag) => tag.name).join(", ")),
@@ -47,6 +47,16 @@ export function tenantsSheet(partners: BlockedPartner[], t: Translator): Sheet |
   ]));
   if (!rows.length) return null;
   return sheet(t("Cloud-Tenants"), [t("Geschäftspartner"), t("BP-ID (GTS)"), "Line of Business", t("Produkt"), t("Tenant-ID"), t("LoB-Ticket")], rows, [32, 12, 22, 28, 22, 20]);
+}
+
+/** Blatt "Einstufungsverlauf": eine Zeile je Listenaufnahme oder Änderung der ETS-Kategorie. */
+export function classificationsSheet(partners: BlockedPartner[], t: Translator): Sheet {
+  const rows = partners.flatMap((p) => classificationHistory(p).map((c): Cell[] => [
+    text(p.name), text(p.bpId), text(formatDateTime(c.at)), text(t(c.list)), text(c.previousEts ?? ""), text(c.ets),
+    text(t(c.source)), text(c.reference), text(t(c.by)), text(c.comment),
+  ]));
+  return sheet(t("Einstufungsverlauf"), [t("Geschäftspartner"), t("BP-ID (GTS)"), t("Zeitpunkt"), t("Sanktionsliste"), t("ETS vorher"), t("ETS neu"), t("Quelle"), t("Referenz"), t("Erfasst von"), t("Kommentar")],
+    rows, [32, 12, 17, 26, 10, 10, 30, 16, 22, 40]);
 }
 
 /** Blatt "Länder-Kontakte". */

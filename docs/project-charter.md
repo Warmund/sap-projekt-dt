@@ -4,12 +4,13 @@
 
 **Author:** Projektteam der Frankfurt University of Applied Sciences
 
-**Status:** Arbeitsstand, 01.12.2026
+**Status:** Arbeitsstand, 16.12.2026
 
 ## Change log
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 16.12.2026 | SAP-Feedback umgesetzt: Je Sanktionsliste eine eigene ETS-Kategorie mit Einstufungsverlauf ([Issue #63](https://github.com/Warmund/sap-projekt-dt/issues/63)). Bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ starten die Sperrschritte nach einer Umstufung auf Wunsch direkt, ohne erneute Vier-Augen-Freigabe ([Issue #62](https://github.com/Warmund/sap-projekt-dt/issues/62), Entscheidung des Teams, mit SAP zu bestätigen). Listenimport mit fiktiver Demo-Liste, Vorschau und Übernahme. Abschluss der Sperre wird im Audit-Trail festgehalten, mit E-Mail-Entwurf zur Abschlussinformation ([Issue #37](https://github.com/Warmund/sap-projekt-dt/issues/37)). Patchnotes in `docs/patchnotes.md`. | 5.29 |
 | Agent | 10.12.2026 | Vier-Augen-Freigabe für Wind-down-Fälle direkt nach der Erfassung bestätigt. Ab dem erfassten Startdatum wird der freigegebene Fall als Sperraufgabe an den bestehenden Tab „Partner Teams“ übergeben. [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61) | 5.28 |
 | Agent | 10.12.2026 | Anforderung von SAP zur Wind-down-Periode in [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61) konkretisiert. Die Erfassung ist sofort möglich, der Sperrablauf beginnt frühestens mit Fristablauf. Der Zeitpunkt der Vier-Augen-Freigabe ist offen. | 5.27 |
 | Agent | 10.12.2026 | Rückmeldungen von SAP (E-Mail vom 29.11. und 02.12.2026) umgesetzt: S-User-Sperre ist ein manueller, paralleler Schritt mit E-Mail-Entwurf an das Embargo-Team (Platzhalteradresse). Vier-Augen-Freigabe kann per E-Mail-Entwurf an alle anderen Export-Control-Nutzer angefragt werden. ETS-Kategorie und weitere Sanktionslisten lassen sich ohne Vier-Augen-Freigabe nachtragen. Bestandsfälle erhalten den Status „Migriert“ ohne Freigabe und ohne Sperrschritte. Wind-down-Perioden und echte Benachrichtigungen bleiben offen. | 5.25 |
@@ -159,6 +160,10 @@ Quantitative Zielwerte für Zeitersparnis, Datenqualität oder Kostenreduktion s
 - Vier-Augen-Prüfung neuer Registereinträge und Versionsprüfung bei konkurrierenden Änderungen werden serverseitig durchgesetzt. Der Server prüft die Gruppenberechtigung für jede Registeränderung.
 - Wind-down-Fälle können sofort erfasst und im Vier-Augen-Prinzip freigegeben werden. Vor dem erfassten Startdatum bleiben die Sperrschritte zurückgestellt. Ab diesem Datum erscheinen die fälligen Aufgaben für freigegebene Fälle im Tab „Partner Teams“. Maßgeblich ist der Kalendertag in Europe/Berlin. [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61)
 - Es gilt eine feste Folge nach der Vier-Augen-Freigabe: S-User (automatischer Abschluss im MVP), offene Support-Tickets in ServiceNow prüfen und schließen, danach SHN aktivieren, I7P Control Table Board in RCSC bearbeiten, Benachrichtigung, SCG mit IRDP-Flag im Launchpad und BCP-Ticket und zuletzt Cloud-Sperre je LoB für Cloud-Kunden. Nur SCG und Cloud-Sperre je LoB bleiben manuell bei den Partner Teams. SCG ist erst nach separater Bestätigung von IRDP und BCP abgeschlossen. Das Register schließt alle anderen Schritte nach Freigabe automatisch ab. Partner Teams bietet eine Auswahl zwischen SCG und Cloud-Sperre je LoB. Die tatsächliche Ausführung in externen Systemen bleibt außerhalb der Demo.
+- Ein Geschäftspartner kann auf mehreren Sanktionslisten stehen und hat je Liste eine eigene ETS-Kategorie. Jede Aufnahme auf eine Liste und jede Änderung der Kategorie wird im Einstufungsverlauf mit Zeitpunkt, Person und Quelle gespeichert. Führend ist die Kategorie der jüngsten Änderung; diese Regel ist eine Annahme des Teams und mit SAP zu bestätigen.
+- Weitere Sanktionslisten werden über einen Listenimport mit Vorschau abgeglichen. Bekannte Kunden erhalten die Liste mit ihrer Kategorie, neue Treffer kommen zur Vier-Augen-Freigabe ins Register. Im MVP steht dafür eine fiktive Demo-Liste zur Verfügung; in der Zielarchitektur liefert das Screening in SAP GTS die Zuordnung zur Business Partner ID.
+- Muss ein Kunde mit „Sanktioniert ohne Sperre“ oder „Abgelehnt“ nach einer Umstufung gesperrt werden, starten die Sperrschritte auf ausdrückliche Auswahl direkt, ohne erneute Vier-Augen-Freigabe. Die frühere Entscheidung bleibt im Audit-Trail.
+- Eine Sperre gilt als abgeschlossen, wenn alle Sperrschritte und die Benachrichtigung bestätigt sind. Der Abschluss wird im Audit-Trail festgehalten; die Abschlussinformation an die Beteiligten erfolgt als E-Mail-Entwurf.
 - Unter „Benachrichtigungen“ können mehrere Kunden mit Freigabe und ausstehendem E-Mail-Versand und Empfänger aus einer festen Liste für einen gemeinsamen E-Mail-Entwurf ausgewählt werden. Der Versand erfolgt außerhalb des MVP im eigenen E-Mail-Programm. Die manuelle Versandbestätigung entfernt die Kunden aus der offenen E-Mail-Liste.
 - Kubernetes, SAP BTP, Microservices, Hochverfügbarkeit, Backups und Betriebsmonitoring sind nicht Bestandteil des MVP. Vercel Web Analytics wird für Seitenaufrufe eingebunden.
 - Externe Systemabfragen sind laut Kick-off nur zulässig, wenn Informationen nicht auf SAP zurückgeführt werden können; die konkrete Auslegung muss SAP noch klären.
@@ -198,6 +203,7 @@ Schätzungen zu monetärem Nutzen, Projektkosten und späteren Betriebskosten li
 | CRM-ID aus CSV ist noch nicht fachlich als GTS-BP-ID bestätigt; Freigaben, konkrete Listen und Tenant-Daten fehlen | Zuordnung und fehlende Informationen mit SAP prüfen; importierte Fälle bleiben zur Prüfung, Cloud-Abschluss ohne Tenants ist gesperrt |
 | Repository wird von Vercel als öffentlich gemeldet; spätere Umstellung auf privat würde die Hobby-Autorenbeschränkung wieder relevant machen | Sichtbarkeit bewusst verwalten; ausschließlich synthetische Mock-Daten und keine Secrets im Repository |
 | Softwareentwicklung hat noch nicht begonnen | Terminrisiko für Implementierung, Test und Dokumentation bis Ende Januar |
+| Führende ETS-Kategorie (jüngste Änderung) und direkter Neustart der Sperrschritte ohne erneute Vier-Augen-Freigabe sind Annahmen des Teams | Mit SAP in der nächsten Abstimmung bestätigen; Anpassung betrifft nur Workflow-Logik, nicht das Datenmodell |
 | Projektende und Abnahmerollen sind nicht bestätigt | Unsicherheit bei Planung und formaler Abnahme |
 
 ## 5 Stakeholders and Governance

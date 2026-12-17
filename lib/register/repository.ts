@@ -1,12 +1,13 @@
 import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
-import { completeStep, decide, migrate, notificationPending, reclassify, stepStatuses, AUTO_RESULT, PERSISTED_STEPS, STEP_DEFS, type ReviewDecision } from "./workflow";
+import { classify, completeStep, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
+import { classifyFromList, findExternalList, listSource, planListImport } from "./lists";
 import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "./types";
 
 export class RegisterError extends Error {}
 
-const include = { tags: true, tenants: true, steps: true, audit: { orderBy: { at: "asc" as const } } };
+const include = { tags: true, tenants: true, steps: true, audit: { orderBy: { at: "asc" as const } }, classifications: { orderBy: [{ at: "asc" as const }, { id: "asc" as const }] } };
 type PartnerRow = Prisma.RegisterPartnerGetPayload<{ include: typeof include }>;
 function partnerView(p: PartnerRow): BlockedPartner {
   return {
@@ -25,6 +26,10 @@ function partnerView(p: PartnerRow): BlockedPartner {
       return [[key, { at: at.toISOString(), by, result }]];
     })),
     audit: p.audit.map(({ at, by, text }) => ({ at: at.toISOString(), by, text })),
+    classifications: p.classifications.map((c) => ({
+      at: c.at.toISOString(), by: c.by, list: c.list, ets: c.ets, previousEts: c.previousEts ?? undefined,
+      source: c.source, reference: c.reference ?? undefined, comment: c.comment ?? undefined,
+    })),
     spl: p.spl, ruItConsultancyBan: p.ruItConsultancyBan, ukraineCrisis: p.ukraineCrisis, version: p.version,
   };
 }
@@ -45,12 +50,13 @@ export type RegisterCommand =
   | { kind: "setTags"; id: string; version: number; tagIds: string[] }
   | { kind: "decide"; id: string; version: number; decision: ReviewDecision; comment: string }
   | { kind: "migrate"; id: string; version: number; comment: string }
-  | { kind: "reclassify"; id: string; version: number; ets: EtsCategory; addLists: string[]; comment: string }
+  | { kind: "reclassify"; id: string; version: number; list: string; ets: EtsCategory; comment: string; startBlocking?: boolean }
+  | { kind: "importList"; listId: string; startBlockingBpIds: string[] }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
   | { kind: "confirmNotifications"; customers: { id: string; version: number }[] }
   | { kind: "contact"; contact: CountryContact };
 
-const ETS_VALUES: readonly EtsCategory[] = ["ETS1", "ETR1", "ETS2", "ETS3", "ETS4", "ETS5", "ETS6"];
+const ETS_VALUES = ETS_ORDER;
 
 function text(value: unknown, max = 500, required = true): string {
   if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new RegisterError("Ungültige oder fehlende Textangabe.");
@@ -145,6 +151,10 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
         enteredBy: actor.name, enteredByUserId: actor.id,
         tenants: { create: p.tenants.map((t) => ({ lob: text(t.lob, 200), product: text(t.product, 200), tenantId: text(t.tenantId, 200), ticket: text(t.ticket, 500, false) })) },
         audit: { create: { by: actor.name, text: "Datensatz angelegt (simulierter GTS-Eingang); zur Vier-Augen-Prüfung." } },
+        classifications: { create: sanctionsLists.map((list, index) => ({
+          at: blockedAt, by: actor.name, list, ets: p.ets, source: "GTS (simuliert)",
+          reference: index === 0 ? text(listReference ?? "", 1000, false) || null : null,
+        })) },
       } });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -163,6 +173,10 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     await db.$transaction(async (tx) => {
       for (const customer of customers) await changePartner(tx, { kind: "complete", ...customer, step: "notify" }, actor);
     }, { timeout: 30_000 });
+    return;
+  }
+  if (command.kind === "importList") {
+    await importList(command, actor);
     return;
   }
   if (!["decide", "complete", "migrate", "reclassify"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
@@ -191,10 +205,12 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     next = migrate(p, actor.name, text(command.comment ?? "", 2000, false));
   } else if (command.kind === "reclassify") {
     if (!ETS_VALUES.includes(command.ets)) throw new RegisterError("Ungültige ETS-Kategorie.");
-    if (!Array.isArray(command.addLists) || command.addLists.length > 100) throw new RegisterError("Ungültige Sanktionslisten.");
-    const addLists = command.addLists.map((list) => text(list, 300, false));
-    next = reclassify(p, command.ets, addLists, actor.name, text(command.comment ?? "", 2000, false));
-    if (next === p) throw new RegisterError("Keine Änderung: Wähle eine andere ETS-Kategorie oder ergänze eine Sanktionsliste.");
+    const list = text(command.list, 300, false);
+    if (!list) throw new RegisterError("Gib eine Sanktionsliste an.");
+    if (command.startBlocking !== undefined && typeof command.startBlocking !== "boolean") throw new RegisterError("Ungültige Registeraktion.");
+    if (command.startBlocking && !RESTARTABLE_DECISIONS.includes(p.decision)) throw new RegisterError("Sperrschritte lassen sich nur bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ neu starten.");
+    next = classify(p, { list, ets: command.ets, by: actor.name, comment: text(command.comment ?? "", 2000, false), source: "Manuell", startBlocking: !!command.startBlocking });
+    if (next === p) throw new RegisterError("Keine Änderung: Diese Liste hat bereits diese ETS-Kategorie.");
   } else {
     if (!PERSISTED_STEPS.some((step) => step === command.step)) throw new RegisterError("Ungültiger Sperrschritt.");
     const now = new Date();
@@ -209,15 +225,70 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     ets: next.ets, sanctionsList: next.sanctionsList, sanctionsLists: next.sanctionsLists,
   } });
   if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
+  await persistChanges(tx, row, p, next);
+}
+
+/** Neue Rückmeldungen, Audit-Einträge und Einträge im Einstufungsverlauf speichern. */
+async function persistChanges(tx: Prisma.TransactionClient, row: PartnerRow, p: BlockedPartner, next: BlockedPartner) {
+  const partnerId = row.id;
   for (const key of PERSISTED_STEPS) {
     const step = next.completed[key];
     if (!step || p.completed[key]) continue;
     const data = { at: new Date(step.at), by: step.by, result: step.result };
     await tx.registerStep.upsert({
-      where: { partnerId_key: { partnerId: id, key } },
-      create: { partnerId: id, key, ...data },
+      where: { partnerId_key: { partnerId, key } },
+      create: { partnerId, key, ...data },
       update: data,
     });
   }
-  await tx.registerAudit.createMany({ data: next.audit.slice(p.audit.length).map((entry) => ({ partnerId: id, at: new Date(entry.at), by: entry.by, text: entry.text })) });
+  await tx.registerAudit.createMany({ data: next.audit.slice(p.audit.length).map((entry) => ({ partnerId, at: new Date(entry.at), by: entry.by, text: entry.text })) });
+  // Ohne gespeicherten Verlauf wird der abgeleitete Ausgangsstand mitgeschrieben.
+  const entries = (next.classifications ?? []).slice(row.classifications.length);
+  if (entries.length) await tx.registerClassification.createMany({ data: entries.map((c) => ({
+    partnerId, at: new Date(c.at), by: c.by, list: c.list, ets: c.ets, previousEts: c.previousEts ?? null,
+    source: c.source, reference: c.reference ?? null, comment: c.comment ?? null,
+  })) });
+}
+
+/**
+ * Listenimport: bekannte Kunden erhalten die Liste mit ihrer ETS-Kategorie, neue Treffer kommen „Zur Freigabe“ ins Register.
+ * Der Abgleich läuft auf dem aktuellen Datenbankstand, nicht auf der Vorschau im Browser.
+ */
+async function importList(command: Extract<RegisterCommand, { kind: "importList" }>, actor: { id: string; name: string }) {
+  const list = findExternalList(text(command.listId, 100));
+  if (!list) throw new RegisterError("Diese Sanktionsliste ist nicht verfügbar.");
+  if (!Array.isArray(command.startBlockingBpIds) || command.startBlockingBpIds.length > 1000) throw new RegisterError("Ungültige Registeraktion.");
+  const startBlocking = new Set(command.startBlockingBpIds.map((id) => text(id, 100)));
+  await db.$transaction(async (tx) => {
+    const rows = await tx.registerPartner.findMany({ include });
+    const plan = planListImport(list, rows.map(partnerView));
+    if (!plan.some((item) => item.action !== "unchanged")) throw new RegisterError("Keine Änderung: Alle Einträge dieser Liste sind bereits im Register erfasst.");
+    const now = new Date();
+    const source = listSource(list);
+    for (const item of plan) {
+      const { entry } = item;
+      if (item.action === "unchanged") continue;
+      if (item.action === "new") {
+        await tx.registerPartner.create({ data: {
+          bpId: entry.bpId, erpId: entry.erpId, name: entry.name, country: entry.country, region: entry.region, ets: entry.ets,
+          sanctionsList: list.name, sanctionsLists: [list.name], listReference: entry.reference,
+          gtsBlockedAt: now, cloudCustomer: false, specialCategory: null,
+          enteredBy: actor.name, enteredByUserId: actor.id, sourceFile: source,
+          audit: { create: { at: now, by: actor.name, text: `Aus Listenimport angelegt: ${list.name}, Stand ${list.version}; zur Vier-Augen-Prüfung.` } },
+          classifications: { create: { at: now, by: actor.name, list: list.name, ets: entry.ets, source, reference: entry.reference } },
+        } });
+        continue;
+      }
+      const row = rows.find((candidate) => candidate.id === item.partner!.id)!;
+      const p = partnerView(row);
+      const next = classifyFromList(p, list, entry, actor.name, startBlocking.has(p.bpId) && item.canStartBlocking, now);
+      const changed = await tx.registerPartner.updateMany({ where: { id: p.id, version: row.version }, data: {
+        version: { increment: 1 }, ets: next.ets, sanctionsList: next.sanctionsList, sanctionsLists: next.sanctionsLists,
+        decision: next.decision, decidedBy: next.decidedBy, decidedAt: next.decidedAt ? new Date(next.decidedAt) : undefined,
+        decisionComment: next.decisionComment,
+      } });
+      if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
+      await persistChanges(tx, row, p, next);
+    }
+  }, { timeout: 30_000 });
 }

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import { changeRegister, readRegister } from "./repository";
 import type { BlockedPartner } from "./types";
+import { EXTERNAL_LISTS } from "./lists";
 
 test("persistent lifecycle: two-person review, ordering, stale writes, audit, missing cloud data", { skip: process.env.RUN_REGISTER_INTEGRATION !== "1" }, async () => {
   const bpId = `test-${randomUUID()}`;
@@ -89,15 +90,34 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
     assert.equal(p.completed.suser?.by, reviewer.name);
 
-    // Einstufung nachtragen: ohne Vier-Augen, auch durch die erfassende Person.
-    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS3", addLists: ["Test list"], comment: "" }, maker), /Keine Änderung/);
-    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS9" as never, addLists: [], comment: "" }, maker), /ETS-Kategorie/);
-    await changeRegister({ kind: "reclassify", id: p.id, version: p.version!, ets: "ETS4", addLists: ["Second list"], comment: "Update" }, maker);
+    // Einstufung je Liste nachtragen: ohne Vier-Augen, auch durch die erfassende Person.
+    assert.equal(p.audit.at(-1)?.text, "Sperre abgeschlossen: alle Sperrschritte erledigt");
+    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Test list", ets: "ETS3", comment: "" }, maker), /Keine Änderung/);
+    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Test list", ets: "ETS9" as never, comment: "" }, maker), /ETS-Kategorie/);
+    await assert.rejects(changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Second list", ets: "ETS4", comment: "", startBlocking: true }, maker), /nur bei/);
+    await changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Second list", ets: "ETS4", comment: "Update" }, maker);
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
     assert.equal(p.ets, "ETS4");
     assert.deepEqual(p.sanctionsLists, ["Test list", "Second list"]);
     assert.equal(p.decision, "approved");
-    assert.equal(p.audit.at(-1)?.text, "Einstufung geändert: ETS3 → ETS4; Sanktionsliste ergänzt: Second list (Update)");
+    assert.equal(p.audit.at(-1)?.text, "Sanktionsliste ergänzt: Second list (ETS4) (Manuell, Update)");
+    await changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Test list", ets: "ETS5", comment: "" }, maker);
+    p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.deepEqual(p.classifications?.map(({ list, ets, previousEts, source }) => [list, ets, previousEts ?? null, source]), [
+      ["Test list", "ETS3", null, "GTS (simuliert)"], ["Second list", "ETS4", null, "Manuell"], ["Test list", "ETS5", "ETS3", "Manuell"],
+    ]);
+
+    // Sanktioniert ohne Sperre, dann Sperrpflicht nach Umstufung (#62): Sperrschritte starten direkt.
+    const noBlockBpId = bpId + "-noblock";
+    await changeRegister({ kind: "create", partner: { ...input, bpId: noBlockBpId } }, maker);
+    let noBlock = (await readRegister()).partners.find((partner) => partner.bpId === noBlockBpId)!;
+    await changeRegister({ kind: "decide", id: noBlock.id, version: noBlock.version!, decision: "sanctionedNoBlock", comment: "Auflagen" }, reviewer);
+    noBlock = (await readRegister()).partners.find((partner) => partner.bpId === noBlockBpId)!;
+    await changeRegister({ kind: "reclassify", id: noBlock.id, version: noBlock.version!, list: "Test list", ets: "ETS4", comment: "", startBlocking: true }, maker);
+    noBlock = (await readRegister()).partners.find((partner) => partner.bpId === noBlockBpId)!;
+    assert.equal(noBlock.decision, "approved");
+    assert.equal(noBlock.completed.ticketsShn?.by, "System");
+    assert.equal(stepStatuses(noBlock).suser, "running");
 
     // Bestandsfall: ohne Vier-Augen, nur aus „Zur Freigabe“.
     const migratedBpId = bpId + "-migrated";
@@ -111,8 +131,35 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     await assert.rejects(changeRegister({ kind: "migrate", id: migrated.id, version: migrated.version!, comment: "" }, maker), /Nur Datensätze/);
     await assert.rejects(changeRegister({ kind: "complete", id: migrated.id, version: migrated.version!, step: "suser" }, reviewer), /noch nicht freigegeben/);
   } finally {
-    await db.registerPartner.deleteMany({ where: { bpId: { in: [bpId, bpId + "-other", bpId + "-migrated"] } } });
+    await db.registerPartner.deleteMany({ where: { bpId: { in: [bpId, bpId + "-other", bpId + "-migrated", bpId + "-noblock"] } } });
     await db.registerTag.deleteMany({ where: { name: "Integration Tag" } });
+    await db.$disconnect();
+  }
+});
+
+test("list import: known customers get the list, new hits wait for approval", { skip: process.env.RUN_REGISTER_INTEGRATION !== "1" }, async () => {
+  const list = EXTERNAL_LISTS[0];
+  const bpIds = list.entries.map((entry) => entry.bpId);
+  const maker = { id: "integration-maker", name: "Integration Maker" };
+  const reviewer = { id: "integration-reviewer", name: "Integration Reviewer" };
+  if (await db.registerPartner.count({ where: { bpId: { in: bpIds } } })) return; // Demo data already present: keep it untouched.
+  try {
+    await changeRegister({ kind: "createFromGts", bpId: "1000612", tagIds: [], sanctionsLists: ["EU-Sanktionsliste"] }, maker);
+    let known = (await readRegister()).partners.find((partner) => partner.bpId === "1000612")!;
+    await changeRegister({ kind: "decide", id: known.id, version: known.version!, decision: "sanctionedNoBlock", comment: "Auflagen" }, reviewer);
+    await changeRegister({ kind: "importList", listId: list.id, startBlockingBpIds: ["1000612"] }, maker);
+    const partners = (await readRegister()).partners.filter((partner) => bpIds.includes(partner.bpId));
+    assert.equal(partners.length, list.entries.length);
+    known = partners.find((partner) => partner.bpId === "1000612")!;
+    assert.deepEqual(known.sanctionsLists, ["EU-Sanktionsliste", list.name]);
+    assert.equal(known.decision, "approved");
+    assert.equal(known.classifications?.at(-1)?.source, `Listenimport: ${list.name}, Stand ${list.version}`);
+    const fresh = partners.filter((partner) => partner.bpId !== "1000612");
+    assert.ok(fresh.every((partner) => partner.decision === "pending" && partner.enteredByUserId === maker.id));
+    await assert.rejects(changeRegister({ kind: "importList", listId: list.id, startBlockingBpIds: [] }, maker), /Keine Änderung/);
+    await assert.rejects(changeRegister({ kind: "importList", listId: "unknown", startBlockingBpIds: [] }, maker), /nicht verfügbar/);
+  } finally {
+    await db.registerPartner.deleteMany({ where: { bpId: { in: bpIds } } });
     await db.$disconnect();
   }
 });

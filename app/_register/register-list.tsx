@@ -20,9 +20,9 @@ import { TableHeaderCell } from "@ui5/webcomponents-react/TableHeaderCell";
 import { TableRow } from "@ui5/webcomponents-react/TableRow";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import "@ui5/webcomponents-icons/dist/search.js";
-import { formatDate, overallStatus } from "../../lib/register/workflow";
+import { currentListings, etsCategories, formatDate, overallStatus } from "../../lib/register/workflow";
 import { matchesRegisterFilter, REGISTER_FILTERS } from "../../lib/register/dashboard";
-import { partnersSheet, tenantsSheet } from "../../lib/register/excel";
+import { classificationsSheet, partnersSheet, tenantsSheet } from "../../lib/register/excel";
 import { ExcelButton } from "./excel-button";
 import { useRegister } from "./store";
 import { StatusBadge } from "./ui";
@@ -47,7 +47,7 @@ function RegisterResults() {
   const scoped = partners.filter((p) => matchesRegisterFilter(p, registerFilter));
   const rows = scoped.filter((p) => {
     if (filters.country && p.country !== filters.country) return false;
-    if (filters.ets && p.ets !== filters.ets) return false;
+    if (filters.ets && !etsCategories(p).some((ets) => ets === filters.ets)) return false;
     if (filters.list && !(p.sanctionsLists ?? [p.sanctionsList]).includes(filters.list)) return false;
     if (filters.cloud && p.cloudCustomer !== (filters.cloud === "Ja")) return false;
     if (filters.status && overallStatus(p) !== filters.status) return false;
@@ -55,7 +55,8 @@ function RegisterResults() {
       const date = formatDate(p.gtsBlockedAt).split(".").reverse().join("-");
       if (invalidRange || (filters.from && date < filters.from) || (filters.to && date > filters.to)) return false;
     }
-    return !q || [p.name, p.bpId, p.erpId, ...p.tenants.map((t) => t.tenantId)].some((v) => v.toLowerCase().includes(q));
+    return !q || [p.name, p.bpId, p.erpId, ...p.tenants.map((t) => t.tenantId), ...currentListings(p).flatMap((l) => [l.list, t(l.list), l.reference ?? ""])]
+      .some((v) => v.toLowerCase().includes(q));
   });
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
   rows.sort((a, b) => {
@@ -63,7 +64,7 @@ function RegisterResults() {
     const values = {
       name: [a.name, b.name],
       country: [t(a.country), t(b.country)],
-      ets: [a.ets, b.ets],
+      ets: [etsCategories(a).join(", "), etsCategories(b).join(", ")],
       list: [(a.sanctionsLists ?? [a.sanctionsList]).map((value) => t(value)).join(", "), (b.sanctionsLists ?? [b.sanctionsList]).map((value) => t(value)).join(", ")],
       cloud: [t(a.cloudCustomer ? "Ja" : "Nein"), t(b.cloudCustomer ? "Ja" : "Nein")],
       date: [a.gtsBlockedAt, b.gtsBlockedAt],
@@ -74,7 +75,7 @@ function RegisterResults() {
   });
   const selectFilters = [
     { key: "country", label: t("Land"), options: unique(scoped.map((p) => p.country)) },
-    { key: "ets", label: "ETS", options: unique(scoped.map((p) => p.ets)) },
+    { key: "ets", label: "ETS", options: unique(scoped.flatMap((p) => etsCategories(p))) },
     { key: "list", label: t("Sanktionsliste"), options: unique(scoped.flatMap((p) => p.sanctionsLists ?? [p.sanctionsList])) },
     { key: "cloud", label: "Cloud", options: ["Ja", "Nein"] },
     { key: "status", label: t("Status"), options: unique(scoped.map((partner) => overallStatus(partner))) },
@@ -92,7 +93,7 @@ function RegisterResults() {
           </div>
           <div className="rg-actions">
           <ExcelButton fileBase={t("Stammdaten")} disabled={!rows.length}
-            build={() => [partnersSheet(rows, t), tenantsSheet(rows, t)]} />
+            build={() => [partnersSheet(rows, t), tenantsSheet(rows, t), classificationsSheet(rows, t)]} />
           <Label for="register-sort">{t("Sortieren nach")}</Label>
           <Select id="register-sort" accessibleName={t("Sortieren nach")} value={sort} onChange={(e) => setSort(e.target.value)}>
             <Option value="date-desc">{t("GTS-Sperre: neueste zuerst")}</Option>
@@ -106,7 +107,7 @@ function RegisterResults() {
             ])}
           </Select>
           </div>
-          <Input type="Search" accessibleName={t("Suche")} placeholder={t("Name, BP-ID, ERP-ID oder Tenant-ID")}
+          <Input type="Search" accessibleName={t("Suche")} placeholder={t("Name, BP-ID, ERP-ID, Tenant-ID oder Sanktionsliste")}
             icon={<Icon name="search" />} showClearIcon value={query} onInput={(e) => setQuery(e.target.value)} />
         </div>
         <Panel collapsed headerText={activeCount ? t("Filter ({0})", activeCount) : t("Filter")}>
@@ -153,7 +154,7 @@ function RegisterResults() {
               <Text className="rg-muted">{t("BP")} {p.bpId} · ERP {p.erpId}{p.tags?.length ? ` · ${p.tags.map((tag) => tag.name).join(", ")}` : ""}</Text>
             </div></TableCell>
             <TableCell><Text>{t(p.country)}</Text></TableCell>
-            <TableCell><Text>{p.ets}</Text></TableCell>
+            <TableCell><Text>{etsCategories(p).join(", ")}</Text></TableCell>
             <TableCell><Text>{(p.sanctionsLists ?? [p.sanctionsList]).map((value) => t(value)).join(", ")}</Text></TableCell>
             <TableCell><Text>{p.cloudCustomer ? p.tenants.length ? t("Ja ({0})", p.tenants.length) : t("Ja (Tenants fehlen)") : t("Nein")}</Text></TableCell>
             <TableCell><Text>{date(p.gtsBlockedAt)}</Text></TableCell>
