@@ -4,12 +4,13 @@
 
 **Author:** Projektteam der Frankfurt University of Applied Sciences
 
-**Status:** Arbeitsstand, 16.12.2026
+**Status:** Arbeitsstand, 17.12.2026
 
 ## Change log
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 17.12.2026 | Darstellungsfehler der Online-Demo seit Next.js 16.5.1 behoben: Produktions-Build mit webpack statt Turbopack (`next build --webpack`), weil Turbopack die UI5-Themenparameter nicht in die Komponenten bringt. E2E-Test prüft die Stile der Navigation. | 5.30 |
 | Agent | 16.12.2026 | SAP-Feedback umgesetzt: Je Sanktionsliste eine eigene ETS-Kategorie mit Einstufungsverlauf ([Issue #63](https://github.com/Warmund/sap-projekt-dt/issues/63)). Bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ starten die Sperrschritte nach einer Umstufung auf Wunsch direkt, ohne erneute Vier-Augen-Freigabe ([Issue #62](https://github.com/Warmund/sap-projekt-dt/issues/62), Entscheidung des Teams, mit SAP zu bestätigen). Listenimport mit fiktiver Demo-Liste, Vorschau und Übernahme. Abschluss der Sperre wird im Audit-Trail festgehalten, mit E-Mail-Entwurf zur Abschlussinformation ([Issue #37](https://github.com/Warmund/sap-projekt-dt/issues/37)). Patchnotes in `docs/patchnotes.md`. | 5.29 |
 | Agent | 10.12.2026 | Vier-Augen-Freigabe für Wind-down-Fälle direkt nach der Erfassung bestätigt. Ab dem erfassten Startdatum wird der freigegebene Fall als Sperraufgabe an den bestehenden Tab „Partner Teams“ übergeben. [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61) | 5.28 |
 | Agent | 10.12.2026 | Anforderung von SAP zur Wind-down-Periode in [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61) konkretisiert. Die Erfassung ist sofort möglich, der Sperrablauf beginnt frühestens mit Fristablauf. Der Zeitpunkt der Vier-Augen-Freigabe ist offen. | 5.27 |
