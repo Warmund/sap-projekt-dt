@@ -2,7 +2,7 @@ const HEADERS = ["Customer Name", "ERP#", "CRM", "Country", "Region", "ETS Categ
 const ETS = ["ETS1", "ETR1", "ETS2", "ETS3", "ETS4", "ETS5", "ETS6"] as const;
 
 /** RFC-4180 fields, including escaped quotes and embedded line breaks. */
-function rowsOf(text: string): string[][] {
+export function rowsOf(text: string, delimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false, closed = false;
   for (let i = 0; i < text.length; i++) {
@@ -11,9 +11,9 @@ function rowsOf(text: string): string[][] {
       if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
       else if (c === '"') { quoted = false; closed = true; }
       else field += c;
-    } else if (c === ',' || c === '\n' || c === '\r') {
+    } else if (c === delimiter || c === '\n' || c === '\r') {
       row.push(field); field = ""; closed = false;
-      if (c !== ',') {
+      if (c !== delimiter) {
         if (c === '\r' && text[i + 1] === '\n') i++;
         if (row.some((v) => v !== "")) rows.push(row);
         row = [];

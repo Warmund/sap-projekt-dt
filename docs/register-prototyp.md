@@ -63,3 +63,7 @@ Dashboard ersetzt Home als oberster Navigationseintrag und als Ziel des Logo-Kli
 - **Abschluss der Sperre (BL-034, Issue #37):** Sobald alle Sperrschritte und die Benachrichtigung bestätigt sind, steht „Sperre abgeschlossen“ im Audit-Trail. Der Sperrablauf zeigt einen Hinweis mit Abschlusszeitpunkt und einen E-Mail-Entwurf „Abschlussinformation“ an Export Control und SCG.
 - **Kleinere Verbesserungen:** Dashboard-Kachel „Auf mehreren Sanktionslisten“ mit passender Registerauswahl; Registersuche findet auch Sanktionslisten und Listenreferenzen; Excel-Export mit zusätzlichem Blatt „Einstufungsverlauf“; Knopf „Nächster Fall zur Freigabe“ in der Detailansicht (älteste offene Freigabe zuerst).
 - **Offen:** echte Benachrichtigungen und Empfänger (Issue #64), Adresse des Embargo-Teams (Issue #65), Bestätigung durch SAP, welche Kategorie führend ist und ob der direkte Start ohne neue Vier-Augen-Freigabe so gewollt ist.
+
+## Eigene Sanktionsliste hochladen (17.12.2026)
+
+Im Listenimport lässt sich neben der Demo-Liste eine eigene Excel- oder CSV-Datei hochladen. Vorlage, erkannte Spalten und Prüfregeln stehen in `lib/register/list-upload.ts` und in `docs/patchnotes.md`. Die Datei wird im Browser gelesen (`read-excel-file`, erst beim Hochladen geladen), der Server prüft die Einträge beim Übernehmen mit denselben Regeln erneut. Offen: das tatsächliche Format der Listen bei SAP.

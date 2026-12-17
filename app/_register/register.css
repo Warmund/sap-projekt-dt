@@ -115,3 +115,5 @@ html[data-theme="dark"] .rg-bar-track { background: color-mix(in srgb, var(--sap
 .rg-chip-new { background: var(--sapInformationBackgroundColor); color: var(--sapInformativeTextColor); }
 .rg-chip-addList, .rg-chip-changeEts { background: var(--sapWarningBackgroundColor); color: var(--sapCriticalTextColor); }
 .rg-chip-unchanged { background: var(--sapNeutralBackgroundColor, #eff1f2); color: var(--sapContent_LabelColor); }
+.rg-error-list { margin-top: 0.25rem; gap: 0.125rem; }
+.rg-chip-skipped { background: var(--sapErrorBackground); color: var(--sapNegativeTextColor); }

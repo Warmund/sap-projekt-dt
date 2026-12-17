@@ -139,7 +139,7 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
 
 test("list import: known customers get the list, new hits wait for approval", { skip: process.env.RUN_REGISTER_INTEGRATION !== "1" }, async () => {
   const list = EXTERNAL_LISTS[0];
-  const bpIds = list.entries.map((entry) => entry.bpId);
+  const bpIds = list.entries.map((entry) => entry.bpId!);
   const maker = { id: "integration-maker", name: "Integration Maker" };
   const reviewer = { id: "integration-reviewer", name: "Integration Reviewer" };
   if (await db.registerPartner.count({ where: { bpId: { in: bpIds } } })) return; // Demo data already present: keep it untouched.
@@ -160,6 +160,26 @@ test("list import: known customers get the list, new hits wait for approval", { 
     await assert.rejects(changeRegister({ kind: "importList", listId: "unknown", startBlockingBpIds: [] }, maker), /nicht verfügbar/);
   } finally {
     await db.registerPartner.deleteMany({ where: { bpId: { in: bpIds } } });
+    await db.$disconnect();
+  }
+});
+
+test("uploaded list import validates rows on the server and creates new hits", { skip: process.env.RUN_REGISTER_INTEGRATION !== "1" }, async () => {
+  const maker = { id: "integration-maker", name: "Integration Maker" };
+  const bpId = `upload-${Date.now()}`;
+  try {
+    await assert.rejects(changeRegister({ kind: "importUploadedList", name: " ", fileName: "x.csv", entries: [{ name: "A", country: "Iran", ets: "ETS4", bpId }], startBlockingBpIds: [] }, maker), /Namen/);
+    await assert.rejects(changeRegister({ kind: "importUploadedList", name: "Test-Upload", fileName: "x.csv", entries: [{ name: "A", country: "Iran", ets: "ETS9", bpId }], startBlockingBpIds: [] }, maker), /Zeile 2: Unbekannte ETS-Kategorie/);
+    await changeRegister({ kind: "importUploadedList", name: "Test-Upload", fileName: "x.csv", entries: [{ name: "Upload Test GmbH", country: "Iran", ets: "ets 5", bpId, reference: "R-1" }], startBlockingBpIds: [] }, maker);
+    const created = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+    assert.equal(created.decision, "pending");
+    assert.equal(created.ets, "ETS5");
+    assert.equal(created.erpId, "");
+    assert.deepEqual(created.sanctionsLists, ["Test-Upload"]);
+    assert.equal(created.classifications?.[0].source, "Listenimport: Test-Upload, Datei x.csv");
+    assert.equal(created.audit[0].text, "Aus Listenimport angelegt: Test-Upload, Datei x.csv; zur Vier-Augen-Prüfung.");
+  } finally {
+    await db.registerPartner.deleteMany({ where: { bpId } });
     await db.$disconnect();
   }
 });

@@ -2,7 +2,8 @@ import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import { classify, completeStep, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
-import { classifyFromList, findExternalList, listSource, planListImport } from "./lists";
+import { classifyFromList, findExternalList, listSource, planListImport, type ExternalList } from "./lists";
+import { parseListRows, TEMPLATE_COLUMNS, uploadedList, validListName, MAX_UPLOAD_ROWS } from "./list-upload";
 import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "./types";
 
 export class RegisterError extends Error {}
@@ -52,6 +53,7 @@ export type RegisterCommand =
   | { kind: "migrate"; id: string; version: number; comment: string }
   | { kind: "reclassify"; id: string; version: number; list: string; ets: EtsCategory; comment: string; startBlocking?: boolean }
   | { kind: "importList"; listId: string; startBlockingBpIds: string[] }
+  | { kind: "importUploadedList"; name: string; fileName: string; entries: UploadedEntryInput[]; startBlockingBpIds: string[] }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
   | { kind: "confirmNotifications"; customers: { id: string; version: number }[] }
   | { kind: "contact"; contact: CountryContact };
@@ -176,7 +178,13 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     return;
   }
   if (command.kind === "importList") {
-    await importList(command, actor);
+    const list = findExternalList(text(command.listId, 100));
+    if (!list) throw new RegisterError("Diese Sanktionsliste ist nicht verfügbar.");
+    await importExternalList(list, command.startBlockingBpIds, actor);
+    return;
+  }
+  if (command.kind === "importUploadedList") {
+    await importExternalList(uploadedListFromCommand(command), command.startBlockingBpIds, actor);
     return;
   }
   if (!["decide", "complete", "migrate", "reclassify"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
@@ -254,27 +262,25 @@ async function persistChanges(tx: Prisma.TransactionClient, row: PartnerRow, p: 
  * Listenimport: bekannte Kunden erhalten die Liste mit ihrer ETS-Kategorie, neue Treffer kommen „Zur Freigabe“ ins Register.
  * Der Abgleich läuft auf dem aktuellen Datenbankstand, nicht auf der Vorschau im Browser.
  */
-async function importList(command: Extract<RegisterCommand, { kind: "importList" }>, actor: { id: string; name: string }) {
-  const list = findExternalList(text(command.listId, 100));
-  if (!list) throw new RegisterError("Diese Sanktionsliste ist nicht verfügbar.");
-  if (!Array.isArray(command.startBlockingBpIds) || command.startBlockingBpIds.length > 1000) throw new RegisterError("Ungültige Registeraktion.");
-  const startBlocking = new Set(command.startBlockingBpIds.map((id) => text(id, 100)));
+async function importExternalList(list: ExternalList, startBlockingBpIds: string[], actor: { id: string; name: string }) {
+  if (!Array.isArray(startBlockingBpIds) || startBlockingBpIds.length > 5000) throw new RegisterError("Ungültige Registeraktion.");
+  const startBlocking = new Set(startBlockingBpIds.map((id) => text(id, 100)));
   await db.$transaction(async (tx) => {
     const rows = await tx.registerPartner.findMany({ include });
     const plan = planListImport(list, rows.map(partnerView));
-    if (!plan.some((item) => item.action !== "unchanged")) throw new RegisterError("Keine Änderung: Alle Einträge dieser Liste sind bereits im Register erfasst.");
+    if (!plan.some((item) => item.action !== "unchanged" && item.action !== "skipped")) throw new RegisterError("Keine Änderung: Alle Einträge dieser Liste sind bereits im Register erfasst.");
     const now = new Date();
     const source = listSource(list);
     for (const item of plan) {
       const { entry } = item;
-      if (item.action === "unchanged") continue;
+      if (item.action === "unchanged" || item.action === "skipped") continue;
       if (item.action === "new") {
         await tx.registerPartner.create({ data: {
-          bpId: entry.bpId, erpId: entry.erpId, name: entry.name, country: entry.country, region: entry.region, ets: entry.ets,
+          bpId: entry.bpId!, erpId: entry.erpId ?? "", name: entry.name, country: entry.country, region: entry.region ?? "", ets: entry.ets,
           sanctionsList: list.name, sanctionsLists: [list.name], listReference: entry.reference,
           gtsBlockedAt: now, cloudCustomer: false, specialCategory: null,
           enteredBy: actor.name, enteredByUserId: actor.id, sourceFile: source,
-          audit: { create: { at: now, by: actor.name, text: `Aus Listenimport angelegt: ${list.name}, Stand ${list.version}; zur Vier-Augen-Prüfung.` } },
+          audit: { create: { at: now, by: actor.name, text: `Aus Listenimport angelegt: ${source.replace(/^Listenimport: /, "")}; zur Vier-Augen-Prüfung.` } },
           classifications: { create: { at: now, by: actor.name, list: list.name, ets: entry.ets, source, reference: entry.reference } },
         } });
         continue;
@@ -291,4 +297,19 @@ async function importList(command: Extract<RegisterCommand, { kind: "importList"
       await persistChanges(tx, row, p, next);
     }
   }, { timeout: 30_000 });
+}
+
+export type UploadedEntryInput = { name: string; country: string; ets: string; bpId?: string; erpId?: string; region?: string; reference?: string };
+
+/** Hochgeladene Liste auf dem Server erneut mit denselben Regeln wie im Browser prüfen. */
+function uploadedListFromCommand(command: Extract<RegisterCommand, { kind: "importUploadedList" }>) {
+  const nameError = validListName(typeof command.name === "string" ? command.name : "");
+  if (nameError) throw new RegisterError(nameError);
+  if (!Array.isArray(command.entries) || !command.entries.length || command.entries.length > MAX_UPLOAD_ROWS) throw new RegisterError("Die Liste enthält keine gültigen Einträge.");
+  const field = (value: unknown) => (typeof value === "string" ? value : "").slice(0, 301);
+  const rows = [[...TEMPLATE_COLUMNS], ...command.entries.map((e) => [e?.name, e?.country, e?.ets, e?.bpId, e?.erpId, e?.region, e?.reference].map(field))];
+  let parsed;
+  try { parsed = parseListRows(rows); } catch (error) { throw new RegisterError(error instanceof Error ? error.message : "Ungültige Liste."); }
+  if (parsed.errors.length) throw new RegisterError(`Zeile ${parsed.errors[0].row}: ${parsed.errors[0].message}`);
+  return uploadedList(command.name, text(command.fileName ?? "", 200, false) || "Datei", parsed.entries);
 }

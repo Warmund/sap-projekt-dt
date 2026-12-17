@@ -5,7 +5,7 @@ import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import type { WorkspaceRole } from "../../lib/roles";
 import { loadRegister, mutateRegister } from "./actions";
 import type { RegisterFilter } from "../../lib/register/dashboard";
-import type { RegisterCommand, RegisterData } from "../../lib/register/repository";
+import type { RegisterCommand, RegisterData, UploadedEntryInput } from "../../lib/register/repository";
 import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "../../lib/register/types";
 import type { ReviewDecision } from "../../lib/register/workflow";
 import "./register.css";
@@ -26,6 +26,7 @@ type RegisterState = {
   migrate: (id: string, comment: string) => Promise<boolean>;
   reclassify: (id: string, list: string, ets: EtsCategory, comment: string, startBlocking: boolean) => Promise<boolean>;
   importList: (listId: string, startBlockingBpIds: string[]) => Promise<boolean>;
+  importUploadedList: (name: string, fileName: string, entries: UploadedEntryInput[], startBlockingBpIds: string[]) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
   confirmNotifications: (customers: { id: string; version: number }[]) => Promise<boolean>;
   addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[], blockingStartsOn?: string) => Promise<string | undefined>;
@@ -77,6 +78,7 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     migrate: async (id, comment) => !!await run({ kind: "migrate", id, version: version(id), comment }),
     reclassify: async (id, list, ets, comment, startBlocking) => !!await run({ kind: "reclassify", id, version: version(id), list, ets, comment, startBlocking }),
     importList: async (listId, startBlockingBpIds) => !!await run({ kind: "importList", listId, startBlockingBpIds }),
+    importUploadedList: async (name, fileName, entries, startBlockingBpIds) => !!await run({ kind: "importUploadedList", name, fileName, entries, startBlockingBpIds }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
     confirmNotifications: async (customers) => !!await run({ kind: "confirmNotifications", customers }),
     addPartnerFromGts: async (bpId, tagIds, sanctionsLists, blockingStartsOn) => {
