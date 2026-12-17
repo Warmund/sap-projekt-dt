@@ -6,7 +6,7 @@ import type { WorkspaceRole } from "../../lib/roles";
 import { loadRegister, mutateRegister } from "./actions";
 import type { RegisterFilter } from "../../lib/register/dashboard";
 import type { RegisterCommand, RegisterData, UploadedEntryInput } from "../../lib/register/repository";
-import type { BlockedPartner, CountryContact, EtsCategory, StepKey } from "../../lib/register/types";
+import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "../../lib/register/types";
 import type { ReviewDecision } from "../../lib/register/workflow";
 import "./register.css";
 
@@ -28,6 +28,8 @@ type RegisterState = {
   importList: (listId: string, startBlockingBpIds: string[]) => Promise<boolean>;
   importUploadedList: (name: string, fileName: string, entries: UploadedEntryInput[], startBlockingBpIds: string[]) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
+  addTenant: (id: string, tenant: Tenant) => Promise<boolean>;
+  removeTenant: (id: string, tenantId: string) => Promise<boolean>;
   confirmNotifications: (customers: { id: string; version: number }[]) => Promise<boolean>;
   addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[], blockingStartsOn?: string) => Promise<string | undefined>;
   createTag: (name: string) => Promise<{ id: string; name: string } | undefined>;
@@ -80,6 +82,8 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     importList: async (listId, startBlockingBpIds) => !!await run({ kind: "importList", listId, startBlockingBpIds }),
     importUploadedList: async (name, fileName, entries, startBlockingBpIds) => !!await run({ kind: "importUploadedList", name, fileName, entries, startBlockingBpIds }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
+    addTenant: async (id, tenant) => !!await run({ kind: "addTenant", id, version: version(id), tenant }),
+    removeTenant: async (id, tenantId) => !!await run({ kind: "removeTenant", id, version: version(id), tenantId }),
     confirmNotifications: async (customers) => !!await run({ kind: "confirmNotifications", customers }),
     addPartnerFromGts: async (bpId, tagIds, sanctionsLists, blockingStartsOn) => {
       const fresh = await run({ kind: "createFromGts", bpId, tagIds, sanctionsLists, blockingStartsOn });
@@ -91,8 +95,10 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     reset,
   };
   return <Ctx.Provider value={value}>
-    {saving && <MessageStrip hideCloseButton>{t("Änderung wird gespeichert …")}</MessageStrip>}
-    {error && <MessageStrip design="Negative" onClose={() => setError("")}>{t(error)}</MessageStrip>}
+    {(saving || error) && <div className="rg-floating-status" role="status" aria-live="polite">
+      {saving && <MessageStrip hideCloseButton>{t("Änderung wird gespeichert …")}</MessageStrip>}
+      {error && <MessageStrip design="Negative" onClose={() => setError("")}>{t(error)}</MessageStrip>}
+    </div>}
     {children}
   </Ctx.Provider>;
 }

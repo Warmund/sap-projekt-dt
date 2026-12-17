@@ -26,6 +26,8 @@ import { TableHeaderCell } from "@ui5/webcomponents-react/TableHeaderCell";
 import { TableRow } from "@ui5/webcomponents-react/TableRow";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import "@ui5/webcomponents-icons/dist/history.js";
+import "@ui5/webcomponents-icons/dist/delete.js";
+import "@ui5/webcomponents-icons/dist/add.js";
 import { ETS_INFO } from "../../lib/register/mock-data";
 import { AUTO_RESULT, restartedAfterReclassification, classificationHistory, completedAt, currentListings, etsCategories, isManualStep, RESTARTABLE_DECISIONS, SCG_STEPS, STEP_ORDER, ETS_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS, windDownActive } from "../../lib/register/workflow";
 import type { BlockedPartner, EtsCategory } from "../../lib/register/types";
@@ -189,27 +191,62 @@ export function RegisterDetail() {
             <TagPicker key={p.id} ids={p.tags?.map((tag) => tag.id) ?? []}
               onChange={canEditWorkspace(role) ? (ids) => setTags(p.id, ids) : undefined} />
           </Section>
-          {p.cloudCustomer && <Section title={t("Cloud: zu sperrende Tenants")} sub={t("Quelle: [SAP-System, mit SAP klären]. Je LoB ein Ticket über einen einheitlichen Weg, die LoB bestätigt die Sperre im Register.")}>
-            {!p.tenants.length && <MessageStrip hideCloseButton design="Critical">{t("Cloud-Kunde laut Quelldatei. Tenant-IDs, Produkte und LoB-Tickets sind noch nicht angegeben.")}</MessageStrip>}
-            <Table accessibleName={t("Cloud-Tenants")} overflowMode="Popin"
-              headerRow={<TableHeaderRow>
-                <TableHeaderCell>Line of Business</TableHeaderCell><TableHeaderCell>{t("Produkt")}</TableHeaderCell>
-                <TableHeaderCell>{t("Tenant-ID")}</TableHeaderCell><TableHeaderCell importance={1}>{t("LoB-Ticket")}</TableHeaderCell><TableHeaderCell>{t("Status")}</TableHeaderCell>
-              </TableHeaderRow>}>
-              {p.tenants.map((tenant) => <TableRow key={tenant.tenantId} rowKey={tenant.tenantId}>
-                <TableCell><Text>{tenant.lob}</Text></TableCell><TableCell><Text>{tenant.product}</Text></TableCell>
-                <TableCell><Text className="rg-strong">{tenant.tenantId}</Text></TableCell>
-                <TableCell><Text>{st.cloud === "running" || st.cloud === "done" ? t(tenant.ticket) : t("noch nicht angelegt")}</Text></TableCell>
-                <TableCell><StepBadge status={st.cloud} /></TableCell>
-              </TableRow>)}
-            </Table>
-          </Section>}
+          {p.cloudCustomer && <CloudTenants p={p} editable={canEditWorkspace(role)} />}
 
         </div>}
       </Tab>
     </TabContainer>
 
   </DynamicPage>;
+}
+
+/** Cloud-Kunden: Tenants je LoB. Export Control pflegt sie, bis die Cloud-Sperre bestätigt ist. */
+function CloudTenants({ p, editable }: { p: BlockedPartner; editable: boolean }) {
+  const { t } = useLanguage();
+  const { addTenant, removeTenant } = useRegister();
+  const st = stepStatuses(p);
+  const canChange = editable && !p.completed.cloud;
+  const empty = { lob: "", product: "", tenantId: "", ticket: "" };
+  const [draft, setDraft] = useState(empty);
+  const [saving, setSaving] = useState(false);
+  const field = (key: keyof typeof empty) => (event: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: event.target.value }));
+  const complete = !!(draft.lob.trim() && draft.product.trim() && draft.tenantId.trim());
+  const add = async () => {
+    setSaving(true);
+    if (await addTenant(p.id, draft)) setDraft(empty);
+    setSaving(false);
+  };
+  return <Section title={t("Cloud: zu sperrende Tenants")} sub={t("Quelle: [SAP-System, mit SAP klären]. Je LoB ein Ticket über einen einheitlichen Weg, die LoB bestätigt die Sperre im Register.")}>
+    {!p.tenants.length && <MessageStrip hideCloseButton design="Critical">{canChange
+      ? t("Noch keine Tenants erfasst. Ohne Tenants kann die Cloud-Sperre nicht bestätigt werden. Trage sie unten ein.")
+      : t("Cloud-Kunde laut Quelldatei. Tenant-IDs, Produkte und LoB-Tickets sind noch nicht angegeben.")}</MessageStrip>}
+    {p.tenants.length > 0 && <Table accessibleName={t("Cloud-Tenants")} overflowMode="Popin"
+      headerRow={<TableHeaderRow>
+        <TableHeaderCell>Line of Business</TableHeaderCell><TableHeaderCell>{t("Produkt")}</TableHeaderCell>
+        <TableHeaderCell>{t("Tenant-ID")}</TableHeaderCell><TableHeaderCell importance={1}>{t("LoB-Ticket")}</TableHeaderCell><TableHeaderCell>{t("Status")}</TableHeaderCell>
+        {canChange && <TableHeaderCell width="6rem">{t("Entfernen")}</TableHeaderCell>}
+      </TableHeaderRow>}>
+      {p.tenants.map((tenant) => <TableRow key={tenant.tenantId} rowKey={tenant.tenantId}>
+        <TableCell><Text>{tenant.lob}</Text></TableCell><TableCell><Text>{tenant.product}</Text></TableCell>
+        <TableCell><Text className="rg-strong">{tenant.tenantId}</Text></TableCell>
+        <TableCell><Text>{!tenant.ticket ? "–" : st.cloud === "running" || st.cloud === "done" ? t(tenant.ticket) : t("noch nicht angelegt")}</Text></TableCell>
+        <TableCell><StepBadge status={st.cloud} /></TableCell>
+        {canChange && <TableCell><Button design="Transparent" icon="delete" disabled={saving} tooltip={t("Tenant entfernen")} accessibleName={t("Tenant {0} entfernen", tenant.tenantId)}
+          onClick={() => removeTenant(p.id, tenant.tenantId)} /></TableCell>}
+      </TableRow>)}
+    </Table>}
+    {canChange && <div className="rg-tenant-form">
+      <div className="rg-field"><Label for="rg-tenant-lob" required>Line of Business</Label>
+        <Input id="rg-tenant-lob" value={draft.lob} maxlength={200} disabled={saving} placeholder={t("z. B. SuccessFactors")} onInput={field("lob")} /></div>
+      <div className="rg-field"><Label for="rg-tenant-product" required>{t("Produkt")}</Label>
+        <Input id="rg-tenant-product" value={draft.product} maxlength={200} disabled={saving} placeholder={t("z. B. Employee Central")} onInput={field("product")} /></div>
+      <div className="rg-field"><Label for="rg-tenant-id" required>{t("Tenant-ID")}</Label>
+        <Input id="rg-tenant-id" value={draft.tenantId} maxlength={200} disabled={saving} onInput={field("tenantId")} /></div>
+      <div className="rg-field"><Label for="rg-tenant-ticket">{t("LoB-Ticket")}</Label>
+        <Input id="rg-tenant-ticket" value={draft.ticket} maxlength={500} disabled={saving} placeholder={t("optional")} onInput={field("ticket")} /></div>
+      <div className="rg-actions"><Button design="Emphasized" icon="add" disabled={!complete || saving} onClick={add}>{t("Tenant hinzufügen")}</Button></div>
+    </div>}
+  </Section>;
 }
 
 function StatusBadgeCloud() {

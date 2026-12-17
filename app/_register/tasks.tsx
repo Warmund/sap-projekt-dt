@@ -68,7 +68,10 @@ export function RegisterTasks() {
               <Text>{t(definition.runningText)}{step === "cloud" && p.tenants.length > 0 && ` · ${p.tenants.map((tenant) => `${tenant.tenantId} (${tenant.product})`).join(", ")}`}</Text>
               <Text className="rg-muted">{status === "waiting" ? t("Wartet auf vorherige Sperrschritte") : t("Freigegeben am {0}", date(p.decidedAt!))}</Text>
             </div>
-            {status === "running" && canCompleteStep(role, step) && <div className="rg-actions">
+            {status === "running" && step === "cloud" && !p.tenants.length && <MessageStrip hideCloseButton design="Critical">
+              {t("Tenant-Daten fehlen. Export Control trägt sie beim Kunden im Tab Stammdaten ein, danach kann die Cloud-Sperre bestätigt werden.")}
+            </MessageStrip>}
+            {status === "running" && canCompleteStep(role, step) && (step !== "cloud" || p.tenants.length > 0) && <div className="rg-actions">
               <Button design="Transparent">{t("Rückfrage an Export Control")}</Button>
               <Button design="Positive" onClick={() => completeStep(p.id, step)}>{t("Erledigung bestätigen")}</Button>
             </div>}
