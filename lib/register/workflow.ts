@@ -175,6 +175,7 @@ export function classificationHistory(p: BlockedPartner): Classification[] {
 export function currentListings(p: BlockedPartner): Listing[] {
   const byList = new Map<string, Listing>();
   for (const entry of classificationHistory(p)) {
+    if (entry.removed) { byList.delete(entry.list); continue; }
     const known = byList.get(entry.list);
     byList.set(entry.list, {
       list: entry.list, ets: entry.ets, since: known?.since ?? entry.at, changedAt: entry.at,
@@ -225,6 +226,30 @@ export function classify(p: BlockedPartner, input: ClassifyInput, now = new Date
     audit: [...p.audit, { at, by: input.by, text: `${known ? "Einstufung geändert" : "Sanktionsliste ergänzt"}: ${change}${suffix ? ` (${suffix})` : ""}` }],
   };
   return input.startBlocking ? startBlockingAfterReclassification(next, input.by, `${change}`, now) : next;
+}
+
+export type RemoveListingInput = { list: string; by: string; comment: string; source: string };
+
+/**
+ * Kunde wird von einer Sanktionsliste genommen (Delisting). Der Verlauf bleibt vollständig, die Liste zählt nicht mehr.
+ * Mindestens eine Liste bleibt; die Aufhebung einer ganzen Sperre ist nicht Teil des Prototyps.
+ * Führend ist danach die Kategorie der zuletzt geänderten verbleibenden Liste.
+ */
+export function removeListing(p: BlockedPartner, input: RemoveListingInput, now = new Date()): BlockedPartner {
+  const current = currentListings(p);
+  const known = current.find((listing) => listing.list === input.list);
+  const rest = current.filter((listing) => listing !== known);
+  if (!known || !rest.length) return p;
+  const at = now.toISOString();
+  const comment = input.comment.trim() || undefined;
+  const entry: Classification = { at, by: input.by, list: known.list, ets: known.ets, source: input.source, comment, removed: true };
+  const leading = rest.reduce((a, b) => (b.changedAt > a.changedAt ? b : a));
+  const sanctionsLists = rest.map((listing) => listing.list);
+  return {
+    ...p, ets: leading.ets, sanctionsLists, sanctionsList: sanctionsLists[0],
+    classifications: [...classificationHistory(p), entry],
+    audit: [...p.audit, { at, by: input.by, text: `Von Sanktionsliste entfernt: ${known.list} (${known.ets})${comment ? ` (${comment})` : ""}` }],
+  };
 }
 
 /** Rückmeldung eines Schritts. Nur Schritte im Status „läuft“ können erledigt werden. */

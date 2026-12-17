@@ -21,6 +21,8 @@ export type Classification = {
   at: string; by: string; list: string; ets: EtsCategory; previousEts?: EtsCategory;
   /** Herkunft, z. B. „GTS (simuliert)“, „Manuell“, „Listenimport: …“, „CSV-Import“. */
   source: string; reference?: string; comment?: string;
+  /** Kunde wurde von dieser Liste entfernt (Delisting); ets ist die Kategorie, die er dort zuletzt hatte. */
+  removed?: boolean;
 };
 
 /** Aktueller Stand je Sanktionsliste, abgeleitet aus dem Einstufungsverlauf. */
