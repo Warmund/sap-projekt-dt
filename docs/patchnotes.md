@@ -1,5 +1,11 @@
 # Patchnotes Sanktionsregister
 
+## 17.12.2026: Darstellung der Online-Demo repariert
+
+- **Fehler:** Seit dem Update auf Next.js 16.5.1 (15.12.2026) fehlten in der Online-Demo die Stilparameter der SAP-Komponenten. Navigation, Knöpfe, Tabs, Auswahllisten, Hinweisleisten und Seitenköpfe waren dadurch ungestylt, Symbole standen im Text, Kopfzeilen hatten keinen Hintergrund. Lokal mit `npm run dev` trat der Fehler nicht auf.
+- **Ursache:** Der Produktions-Build mit Turbopack lädt die gemeinsame UI5-Stilvorlage mehrfach. Die Themenparameter landen in einer anderen Instanz als der, die die Komponenten verwenden.
+- **Lösung:** Der Produktions-Build läuft wieder mit webpack (`next build --webpack`). `npm run dev` bleibt bei Turbopack. Ein E2E-Test prüft jetzt, dass die Navigation ihre UI5-Stile hat.
+
 ## 16.12.2026: Einstufungen je Liste, Listenimport, Abschluss der Sperre
 
 ### Neu

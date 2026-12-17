@@ -37,6 +37,10 @@ test("authenticated register uses imported database rows after reload", async ({
     await expect(page.getByRole("heading", { name: "Sanktionsregister", exact: true })).toBeVisible();
     await expect(page.locator('ui5-side-navigation-item[data-key="rg-dashboard"]')).toHaveCount(1);
     await expect(page.locator('ui5-side-navigation-item[data-key="home"], ui5-side-navigation-item[data-key="todos"]')).toHaveCount(0);
+    // UI5 theme parameters must reach the components' shadow roots. With the Turbopack production
+    // build of Next.js 16.5 they did not (unstyled navigation, buttons and tabs), see docs/patchnotes.md.
+    await expect.poll(() => page.locator('ui5-side-navigation-item[data-key="rg-dashboard"]')
+      .evaluate((el) => el.shadowRoot?.querySelector(".ui5-sn-item")?.getBoundingClientRect().height ?? 0)).toBeGreaterThan(30);
     await expect(page.getByRole("button", { name: /Kunden im Register/ }).getByText(String(count), { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Cloud-Kunden ohne Tenant-Daten/ }).getByText(String(cloudMissing), { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Cloud-Kunden ohne Tenant-Daten/ }).click();
