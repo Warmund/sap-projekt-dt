@@ -71,3 +71,7 @@ Im Listenimport lässt sich neben der Demo-Liste eine eigene Excel- oder CSV-Dat
 ## Cloud-Tenants manuell erfassen (17.12.2026)
 
 Solange keine Quelle für Tenant-Daten angebunden ist, pflegt Export Control die Tenants im Kunden (Tab Stammdaten). Befehle `addTenant` und `removeTenant` in `lib/register/repository.ts`, nur bis die Cloud-Sperre bestätigt ist, mit Audit-Eintrag. Partner Teams sehen ohne Tenants einen Hinweis statt der Bestätigung. Speicher- und Fehlermeldungen des Registers liegen in `.rg-floating-status` über dem Layout, vorher verdeckte die ShellBar sie.
+
+## Kunde von einer Liste entfernen (17.12.2026)
+
+`removeListing` in `lib/register/workflow.ts` schreibt einen Verlaufseintrag mit `removed: true`; `currentListings` lässt die Liste danach weg. In der Datenbank steht das als Quelle mit Präfix „Entfernt: “ (`encodeSource`/`decodeSource` in `lib/register/repository.ts`), damit keine Migration nötig ist. Der Server verlangt eine Begründung und lässt die letzte Liste stehen.
