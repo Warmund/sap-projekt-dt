@@ -1,5 +1,12 @@
 # Patchnotes Sanktionsregister
 
+## 17.12.2026: Cloud-Tenants im Kunden erfassen, Fehlermeldungen sichtbar
+
+- **Fehler:** Bei Cloud-Kunden ohne Tenant-Daten (z. B. ZimCorp) passierte bei „Erledigung bestätigen“ der Cloud-Sperre scheinbar nichts. Der Server lehnte die Bestätigung ab, die Meldung lag aber verdeckt hinter der Kopfzeile. Tenants ließen sich bisher nur per CSV-Import anlegen, sodass solche Fälle nie abgeschlossen werden konnten.
+- **Neu:** Kunde öffnen → Tab Stammdaten → „Cloud: zu sperrende Tenants“. Export Control trägt Line of Business, Produkt und Tenant-ID ein (LoB-Ticket optional) und kann falsch erfasste Tenants wieder entfernen. Jede Änderung steht im Audit-Trail. Nach der Bestätigung der Cloud-Sperre lassen sich die Tenants nicht mehr ändern.
+- **Partner Teams:** Fehlen die Tenants, erscheint statt „Erledigung bestätigen“ ein Hinweis, dass Export Control sie zuerst im Kunden einträgt.
+- **Geändert:** Speicher- und Fehlermeldungen erscheinen jetzt oben über der Seite und sind nicht mehr verdeckt. Das gilt für alle Aktionen im Register.
+
 ## 17.12.2026: Eigene Sanktionsliste hochladen
 
 - **Neu:** Im Listenimport (Administration → Listenimport) gibt es unter „Liste“ die Auswahl **„Eigene Datei hochladen …“**. Erlaubt sind Excel (.xlsx) und CSV (Komma oder Semikolon). Der Name der Liste ist Pflicht und wird mit dem Dateinamen vorbelegt.

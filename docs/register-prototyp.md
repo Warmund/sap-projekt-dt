@@ -67,3 +67,7 @@ Dashboard ersetzt Home als oberster Navigationseintrag und als Ziel des Logo-Kli
 ## Eigene Sanktionsliste hochladen (17.12.2026)
 
 Im Listenimport lässt sich neben der Demo-Liste eine eigene Excel- oder CSV-Datei hochladen. Vorlage, erkannte Spalten und Prüfregeln stehen in `lib/register/list-upload.ts` und in `docs/patchnotes.md`. Die Datei wird im Browser gelesen (`read-excel-file`, erst beim Hochladen geladen), der Server prüft die Einträge beim Übernehmen mit denselben Regeln erneut. Offen: das tatsächliche Format der Listen bei SAP.
+
+## Cloud-Tenants manuell erfassen (17.12.2026)
+
+Solange keine Quelle für Tenant-Daten angebunden ist, pflegt Export Control die Tenants im Kunden (Tab Stammdaten). Befehle `addTenant` und `removeTenant` in `lib/register/repository.ts`, nur bis die Cloud-Sperre bestätigt ist, mit Audit-Eintrag. Partner Teams sehen ohne Tenants einen Hinweis statt der Bestätigung. Speicher- und Fehlermeldungen des Registers liegen in `.rg-floating-status` über dem Layout, vorher verdeckte die ShellBar sie.
