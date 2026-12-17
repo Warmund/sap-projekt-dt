@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
 import { approvalRecipients, completionMail, completionRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
-import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, RESTART_TEXT, stepStatuses } from "./workflow";
+import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, RESTART_TEXT, stepStatuses } from "./workflow";
 import { EXTERNAL_LISTS, classifyFromList, planListImport } from "./lists";
 import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
@@ -90,6 +90,28 @@ test("each sanctions list keeps its own ETS category and the history shows every
   const csv = { ...base, sanctionsList: CSV_LIST_PLACEHOLDER, sanctionsLists: [CSV_LIST_PLACEHOLDER] };
   assert.deepEqual(classify(csv, { list: "UN-Liste", ets: "ETS3", by: "EC", source: "Manuell" }, now).sanctionsLists, ["UN-Liste"]);
   assert.deepEqual(classify(csv, { list: CSV_LIST_PLACEHOLDER, ets: "ETS4", by: "EC", source: "Manuell" }, now).sanctionsLists, [CSV_LIST_PLACEHOLDER]);
+});
+
+test("a customer can be removed from a list; the history keeps the entry and at least one list remains", () => {
+  const blocked = decide(base, "approved", "Reviewer", "", now);
+  const added = classify(blocked, { list: "US-SDN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now);
+  const later = new Date("2026-12-13T10:00:00.000Z");
+  const removed = removeListing(added, { list: "US-SDN-Liste", by: "EC", comment: "Delisting", source: "Manuell" }, later);
+  assert.deepEqual(removed.sanctionsLists, ["EU-Sanktionsliste"]);
+  assert.equal(removed.ets, "ETS3");
+  assert.deepEqual(etsCategories(removed), ["ETS3"]);
+  assert.deepEqual(removed.completed, added.completed);
+  assert.equal(removed.decision, "approved");
+  const entry = classificationHistory(removed).at(-1)!;
+  assert.equal(entry.removed, true); assert.equal(entry.ets, "ETS4"); assert.equal(entry.comment, "Delisting");
+  assert.equal(removed.audit.at(-1)!.text, "Von Sanktionsliste entfernt: US-SDN-Liste (ETS4) (Delisting)");
+  // The last remaining list and unknown lists cannot be removed.
+  assert.equal(removeListing(removed, { list: "EU-Sanktionsliste", by: "EC", comment: "x", source: "Manuell" }, later), removed);
+  assert.equal(removeListing(removed, { list: "UN-Liste", by: "EC", comment: "x", source: "Manuell" }, later), removed);
+  // Back on the list later: counts as a new listing with a new start date.
+  const again = classify(removed, { list: "US-SDN-Liste", ets: "ETS2", by: "EC", source: "Manuell" }, new Date("2026-12-14T10:00:00.000Z"));
+  const us = currentListings(again).find((listing) => listing.list === "US-SDN-Liste")!;
+  assert.equal(us.since, "2026-12-14T10:00:00.000Z"); assert.equal(classificationHistory(again).at(-1)!.previousEts, undefined);
 });
 
 test("reclassification can start the blocking steps directly for sanctioned-without-block cases (#62)", () => {

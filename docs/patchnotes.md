@@ -1,5 +1,12 @@
 # Patchnotes Sanktionsregister
 
+## 17.12.2026: Kunde von einer Sanktionsliste entfernen
+
+- **Neu:** Kunde öffnen → Tab Stammdaten → „Sanktionslisten und ETS-Kategorien“. Steht ein Kunde auf mehreren Listen, hat jede Zeile ein Papierkorb-Symbol. Nach einer Begründung (Pflicht, z. B. „Delisting laut Listenupdate vom …“) ist der Kunde nicht mehr auf dieser Liste.
+- **Nachvollziehbar:** Nichts wird gelöscht. Im Einstufungsverlauf steht „Von <Liste> entfernt (zuletzt <ETS>)“ mit Begründung, im Audit-Trail „Von Sanktionsliste entfernt“, im Excel-Blatt Einstufungsverlauf „von der Liste entfernt“. Führend ist danach die Kategorie der zuletzt geänderten verbleibenden Liste.
+- **Grenze:** Mindestens eine Liste bleibt. Die Aufhebung einer ganzen Sperre ist im Prototyp nicht abgebildet und mit SAP zu klären. Kommt der Kunde später wieder auf die Liste, zählt das als neue Aufnahme mit neuem Datum.
+- **Technisch:** keine Datenbank-Migration; ein Entfernen ist im Verlauf an der Quelle „Entfernt: …“ erkennbar.
+
 ## 17.12.2026: Cloud-Tenants im Kunden erfassen, Fehlermeldungen sichtbar
 
 - **Fehler:** Bei Cloud-Kunden ohne Tenant-Daten (z. B. ZimCorp) passierte bei „Erledigung bestätigen“ der Cloud-Sperre scheinbar nichts. Der Server lehnte die Bestätigung ab, die Meldung lag aber verdeckt hinter der Kopfzeile. Tenants ließen sich bisher nur per CSV-Import anlegen, sodass solche Fälle nie abgeschlossen werden konnten.

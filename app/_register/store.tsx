@@ -29,6 +29,7 @@ type RegisterState = {
   importUploadedList: (name: string, fileName: string, entries: UploadedEntryInput[], startBlockingBpIds: string[]) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
   addTenant: (id: string, tenant: Tenant) => Promise<boolean>;
+  removeListing: (id: string, list: string, comment: string) => Promise<boolean>;
   removeTenant: (id: string, tenantId: string) => Promise<boolean>;
   confirmNotifications: (customers: { id: string; version: number }[]) => Promise<boolean>;
   addPartnerFromGts: (bpId: string, tagIds: string[], sanctionsLists: string[], blockingStartsOn?: string) => Promise<string | undefined>;
@@ -82,6 +83,7 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     importList: async (listId, startBlockingBpIds) => !!await run({ kind: "importList", listId, startBlockingBpIds }),
     importUploadedList: async (name, fileName, entries, startBlockingBpIds) => !!await run({ kind: "importUploadedList", name, fileName, entries, startBlockingBpIds }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
+    removeListing: async (id, list, comment) => !!await run({ kind: "removeListing", id, version: version(id), list, comment }),
     addTenant: async (id, tenant) => !!await run({ kind: "addTenant", id, version: version(id), tenant }),
     removeTenant: async (id, tenantId) => !!await run({ kind: "removeTenant", id, version: version(id), tenantId }),
     confirmNotifications: async (customers) => !!await run({ kind: "confirmNotifications", customers }),

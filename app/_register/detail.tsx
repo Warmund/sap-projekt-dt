@@ -20,6 +20,7 @@ import { CheckBox } from "@ui5/webcomponents-react/CheckBox";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Timeline } from "@ui5/webcomponents-react/Timeline";
 import { TimelineItem } from "@ui5/webcomponents-react/TimelineItem";
+import { Dialog } from "@ui5/webcomponents-react/Dialog";
 import { Table } from "@ui5/webcomponents-react/Table";
 import { TableHeaderRow } from "@ui5/webcomponents-react/TableHeaderRow";
 import { TableHeaderCell } from "@ui5/webcomponents-react/TableHeaderCell";
@@ -184,7 +185,7 @@ export function RegisterDetail() {
               <dt>{t("Kommentar")}</dt><dd>{p.comment === "Keine Anmerkungen." ? t(p.comment) : p.comment}</dd>
             </dl>
           </Section>
-          <ListingsSection p={p} />
+          <ListingsSection key={p.id} p={p} editable={canEditWorkspace(role)} />
           {canEditWorkspace(role) && <ReclassifyForm key={`${p.id}-${p.version}`} p={p} />}
           <ClassificationHistory p={p} />
           <Section title="Tags">
@@ -304,9 +305,22 @@ function ApprovalRequest({ p }: { p: BlockedPartner }) {
 const NEW_LIST = "__new__";
 
 /** Aktuelle Sanktionslisten mit eigener ETS-Kategorie je Liste. */
-function ListingsSection({ p }: { p: BlockedPartner }) {
+function ListingsSection({ p, editable }: { p: BlockedPartner; editable: boolean }) {
   const { t, date } = useLanguage();
+  const { removeListing } = useRegister();
   const listings = currentListings(p);
+  const canRemove = editable && listings.length > 1;
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [comment, setComment] = useState("");
+  const [saving, setSaving] = useState(false);
+  const close = () => { if (!saving) { setRemoving(null); setComment(""); } };
+  const confirm = async () => {
+    if (!removing) return;
+    setSaving(true);
+    const ok = await removeListing(p.id, removing, comment);
+    setSaving(false);
+    if (ok) { setRemoving(null); setComment(""); }
+  };
   return <Section title={t("Sanktionslisten und ETS-Kategorien")} sub={t("Je Liste eine eigene Einstufung. Führend ist die Kategorie der jüngsten Änderung ({0}).", p.ets)}>
     <Table accessibleName={t("Sanktionslisten und ETS-Kategorien")} overflowMode="Popin"
       headerRow={<TableHeaderRow>
@@ -315,6 +329,7 @@ function ListingsSection({ p }: { p: BlockedPartner }) {
         <TableHeaderCell importance={3}>{t("Auf der Liste seit")}</TableHeaderCell>
         <TableHeaderCell importance={1}>{t("Quelle")}</TableHeaderCell>
         <TableHeaderCell importance={1}>{t("Referenz")}</TableHeaderCell>
+        {canRemove && <TableHeaderCell width="6rem">{t("Entfernen")}</TableHeaderCell>}
       </TableHeaderRow>}>
       {listings.map((listing) => <TableRow key={listing.list} rowKey={listing.list}>
         <TableCell><Text className="rg-strong">{t(listing.list)}</Text></TableCell>
@@ -322,8 +337,23 @@ function ListingsSection({ p }: { p: BlockedPartner }) {
         <TableCell><Text>{date(listing.since)}{listing.changedAt !== listing.since ? ` · ${t("geändert {0}", date(listing.changedAt))}` : ""}</Text></TableCell>
         <TableCell><Text>{t(listing.source)}</Text></TableCell>
         <TableCell><Text>{listing.reference ?? "–"}</Text></TableCell>
+        {canRemove && <TableCell><Button design="Transparent" icon="delete" tooltip={t("Von dieser Liste entfernen")}
+          accessibleName={t("{0} entfernen", t(listing.list))} onClick={() => setRemoving(listing.list)} /></TableCell>}
       </TableRow>)}
     </Table>
+    {editable && listings.length === 1 && <Text className="rg-muted">{t("Steht der Kunde nur auf einer Liste, kann sie nicht entfernt werden. Die Aufhebung einer Sperre ist im Prototyp nicht abgebildet.")}</Text>}
+    <Dialog open={!!removing} headerText={removing ? t("Von {0} entfernen", t(removing)) : ""} onClose={close}
+      footer={<div className="rg-dialog-footer">
+        <Button design="Negative" disabled={!comment.trim() || saving} onClick={confirm}>{t("Von der Liste entfernen")}</Button>
+        <Button design="Transparent" disabled={saving} onClick={close}>{t("Abbrechen")}</Button>
+      </div>}>
+      {removing && <div className="rg-dialog-form">
+        <Text>{t("Der Kunde steht danach nicht mehr auf dieser Liste. Der Eintrag bleibt im Einstufungsverlauf und im Audit-Trail erhalten.")}</Text>
+        <div className="rg-field"><Label for="rg-remove-comment" required>{t("Begründung")}</Label>
+          <Input id="rg-remove-comment" value={comment} maxlength={2000} disabled={saving}
+            placeholder={t("z. B. Delisting laut Listenupdate vom …")} onInput={(event) => setComment(event.target.value)} /></div>
+      </div>}
+    </Dialog>
   </Section>;
 }
 
@@ -331,10 +361,11 @@ function ListingsSection({ p }: { p: BlockedPartner }) {
 function ClassificationHistory({ p }: { p: BlockedPartner }) {
   const { t, dateTime } = useLanguage();
   const history = [...classificationHistory(p)].reverse();
-  return <Section title={t("Einstufungsverlauf")} sub={t("Neueste zuerst. Jede neue Liste und jede Änderung der ETS-Kategorie wird hier festgehalten.")}>
+  return <Section title={t("Einstufungsverlauf")} sub={t("Neueste zuerst. Jede neue Liste, jede Änderung der ETS-Kategorie und jedes Entfernen von einer Liste wird hier festgehalten.")}>
     <Timeline accessibleName={t("Einstufungsverlauf")}>
       {history.map((entry, index) => <TimelineItem key={index} icon="history"
-        titleText={entry.previousEts ? t("{0}: {1} → {2}", t(entry.list), entry.previousEts, entry.ets) : t("Auf {0} aufgenommen ({1})", t(entry.list), entry.ets)}
+        titleText={entry.removed ? t("Von {0} entfernt (zuletzt {1})", t(entry.list), entry.ets)
+          : entry.previousEts ? t("{0}: {1} → {2}", t(entry.list), entry.previousEts, entry.ets) : t("Auf {0} aufgenommen ({1})", t(entry.list), entry.ets)}
         subtitleText={`${dateTime(entry.at)} · ${t(entry.by)} · ${t(entry.source)}`}>
         {entry.comment && <Text>{entry.comment}</Text>}
       </TimelineItem>)}

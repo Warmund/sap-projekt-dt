@@ -193,3 +193,34 @@ test("uploaded list import validates rows on the server and creates new hits", {
     await db.$disconnect();
   }
 });
+
+test("removing a customer from a list is stored in the history and survives a reload", { skip: process.env.RUN_REGISTER_INTEGRATION !== "1" }, async () => {
+  const bpId = `test-${randomUUID()}`;
+  const maker = { id: "integration-maker", name: "Integration Maker" };
+  const input: BlockedPartner = {
+    id: "ignored", bpId, erpId: "test-erp", name: "Delisting fixture", country: "Test", ets: "ETS3",
+    gtsBlockedAt: "2026-11-17T12:34:56.000Z", enteredBy: "Untrusted client", sanctionsList: "Test list", decision: "approved",
+    cloudCustomer: false, tenants: [], specialCategory: null, comment: "Temporary integration fixture", completed: {}, audit: [],
+  };
+  const load = async () => (await readRegister()).partners.find((p) => p.bpId === bpId)!;
+  try {
+    await changeRegister({ kind: "create", partner: input }, maker);
+    let p = await load();
+    await changeRegister({ kind: "reclassify", id: p.id, version: p.version!, list: "Second list", ets: "ETS4", comment: "" }, maker);
+    p = await load();
+    assert.deepEqual(p.sanctionsLists, ["Test list", "Second list"]);
+    await assert.rejects(changeRegister({ kind: "removeListing", id: p.id, version: p.version!, list: "Second list", comment: " " }, maker), /Textangabe/);
+    await assert.rejects(changeRegister({ kind: "removeListing", id: p.id, version: p.version!, list: "Unknown", comment: "x" }, maker), /nicht auf dieser Liste/);
+    await changeRegister({ kind: "removeListing", id: p.id, version: p.version!, list: "Second list", comment: "Delisting" }, maker);
+    p = await load();
+    assert.deepEqual(p.sanctionsLists, ["Test list"]);
+    assert.equal(p.ets, "ETS3");
+    const last = p.classifications!.at(-1)!;
+    assert.deepEqual([last.list, last.ets, last.removed, last.source, last.comment], ["Second list", "ETS4", true, "Manuell", "Delisting"]);
+    assert.ok(p.audit.some((entry) => entry.text === "Von Sanktionsliste entfernt: Second list (ETS4) (Delisting)"));
+    await assert.rejects(changeRegister({ kind: "removeListing", id: p.id, version: p.version!, list: "Test list", comment: "x" }, maker), /mindestens einer Liste/);
+  } finally {
+    await db.registerPartner.deleteMany({ where: { bpId } });
+    await db.$disconnect();
+  }
+});

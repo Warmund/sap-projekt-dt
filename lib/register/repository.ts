@@ -1,7 +1,7 @@
 import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
-import { classify, completeStep, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
+import { classify, completeStep, currentListings, removeListing, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
 import { classifyFromList, findExternalList, listSource, planListImport, type ExternalList } from "./lists";
 import { parseListRows, TEMPLATE_COLUMNS, uploadedList, validListName, MAX_UPLOAD_ROWS } from "./list-upload";
 import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "./types";
@@ -29,7 +29,7 @@ function partnerView(p: PartnerRow): BlockedPartner {
     audit: p.audit.map(({ at, by, text }) => ({ at: at.toISOString(), by, text })),
     classifications: p.classifications.map((c) => ({
       at: c.at.toISOString(), by: c.by, list: c.list, ets: c.ets, previousEts: c.previousEts ?? undefined,
-      source: c.source, reference: c.reference ?? undefined, comment: c.comment ?? undefined,
+      ...decodeSource(c.source), reference: c.reference ?? undefined, comment: c.comment ?? undefined,
     })),
     spl: p.spl, ruItConsultancyBan: p.ruItConsultancyBan, ukraineCrisis: p.ukraineCrisis, version: p.version,
   };
@@ -52,6 +52,7 @@ export type RegisterCommand =
   | { kind: "decide"; id: string; version: number; decision: ReviewDecision; comment: string }
   | { kind: "migrate"; id: string; version: number; comment: string }
   | { kind: "reclassify"; id: string; version: number; list: string; ets: EtsCategory; comment: string; startBlocking?: boolean }
+  | { kind: "removeListing"; id: string; version: number; list: string; comment: string }
   | { kind: "importList"; listId: string; startBlockingBpIds: string[] }
   | { kind: "importUploadedList"; name: string; fileName: string; entries: UploadedEntryInput[]; startBlockingBpIds: string[] }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
@@ -61,6 +62,15 @@ export type RegisterCommand =
   | { kind: "contact"; contact: CountryContact };
 
 const ETS_VALUES = ETS_ORDER;
+
+/** Delisting ohne Schemaänderung: In der Datenbank trägt die Quelle das Präfix „Entfernt: “. */
+const REMOVED_PREFIX = "Entfernt: ";
+function decodeSource(source: string): { source: string; removed?: true } {
+  return source.startsWith(REMOVED_PREFIX) ? { source: source.slice(REMOVED_PREFIX.length), removed: true } : { source };
+}
+function encodeSource(c: { source: string; removed?: boolean }) {
+  return c.removed ? `${REMOVED_PREFIX}${c.source}` : c.source;
+}
 
 function text(value: unknown, max = 500, required = true): string {
   if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new RegisterError("Ungültige oder fehlende Textangabe.");
@@ -193,7 +203,7 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     await importExternalList(uploadedListFromCommand(command), command.startBlockingBpIds, actor);
     return;
   }
-  if (!["decide", "complete", "migrate", "reclassify"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
+  if (!["decide", "complete", "migrate", "reclassify", "removeListing"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
   if (command.kind === "complete" && command.step === "notify") throw new RegisterError("Bestätige den Versand unter „Benachrichtigungen“.");
   await db.$transaction((tx) => changePartner(tx, command, actor));
 }
@@ -227,7 +237,7 @@ async function changeTenants(command: Extract<RegisterCommand, { kind: "addTenan
   }
 }
 
-type PartnerCommand = Extract<RegisterCommand, { kind: "decide" | "complete" | "migrate" | "reclassify" }>;
+type PartnerCommand = Extract<RegisterCommand, { kind: "decide" | "complete" | "migrate" | "reclassify" | "removeListing" }>;
 
 async function changePartner(tx: Prisma.TransactionClient, command: PartnerCommand, actor: { id: string; name: string }) {
   const id = text(command.id);
@@ -254,6 +264,13 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     if (command.startBlocking && !RESTARTABLE_DECISIONS.includes(p.decision)) throw new RegisterError("Sperrschritte lassen sich nur bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ neu starten.");
     next = classify(p, { list, ets: command.ets, by: actor.name, comment: text(command.comment ?? "", 2000, false), source: "Manuell", startBlocking: !!command.startBlocking });
     if (next === p) throw new RegisterError("Keine Änderung: Diese Liste hat bereits diese ETS-Kategorie.");
+  } else if (command.kind === "removeListing") {
+    const list = text(command.list, 300);
+    const comment = text(command.comment, 2000);
+    const listings = currentListings(p);
+    if (!listings.some((listing) => listing.list === list)) throw new RegisterError("Der Kunde steht nicht auf dieser Liste.");
+    if (listings.length < 2) throw new RegisterError("Der Kunde muss auf mindestens einer Liste bleiben. Die Aufhebung einer Sperre ist im Prototyp nicht abgebildet.");
+    next = removeListing(p, { list, by: actor.name, comment, source: "Manuell" });
   } else {
     if (!PERSISTED_STEPS.some((step) => step === command.step)) throw new RegisterError("Ungültiger Sperrschritt.");
     const now = new Date();
@@ -289,7 +306,7 @@ async function persistChanges(tx: Prisma.TransactionClient, row: PartnerRow, p: 
   const entries = (next.classifications ?? []).slice(row.classifications.length);
   if (entries.length) await tx.registerClassification.createMany({ data: entries.map((c) => ({
     partnerId, at: new Date(c.at), by: c.by, list: c.list, ets: c.ets, previousEts: c.previousEts ?? null,
-    source: c.source, reference: c.reference ?? null, comment: c.comment ?? null,
+    source: encodeSource(c), reference: c.reference ?? null, comment: c.comment ?? null,
   })) });
 }
 

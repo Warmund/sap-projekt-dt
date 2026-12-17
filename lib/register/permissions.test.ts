@@ -23,6 +23,7 @@ test("only Export Kontrolle can edit the workspace and SCG can confirm only IRDP
     { kind: "complete", ...record, step: "suser" },
     { kind: "addTenant", ...record, tenant: { lob: "SuccessFactors", product: "Employee Central", tenantId: "T-1", ticket: "" } },
     { kind: "removeTenant", ...record, tenantId: "T-1" },
+    { kind: "removeListing", ...record, list: "EU", comment: "Delisting" },
     { kind: "createFromGts", bpId: "1000611", tagIds: [], sanctionsLists: ["EU"] },
     { kind: "createTag", name: "Example" },
     { kind: "setTags", ...record, tagIds: [] },

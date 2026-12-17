@@ -52,7 +52,7 @@ export function tenantsSheet(partners: BlockedPartner[], t: Translator): Sheet |
 /** Blatt "Einstufungsverlauf": eine Zeile je Listenaufnahme oder Änderung der ETS-Kategorie. */
 export function classificationsSheet(partners: BlockedPartner[], t: Translator): Sheet {
   const rows = partners.flatMap((p) => classificationHistory(p).map((c): Cell[] => [
-    text(p.name), text(p.bpId), text(formatDateTime(c.at)), text(t(c.list)), text(c.previousEts ?? ""), text(c.ets),
+    text(p.name), text(p.bpId), text(formatDateTime(c.at)), text(t(c.list)), text(c.removed ? c.ets : c.previousEts ?? ""), text(c.removed ? t("von der Liste entfernt") : c.ets),
     text(t(c.source)), text(c.reference), text(t(c.by)), text(c.comment),
   ]));
   return sheet(t("Einstufungsverlauf"), [t("Geschäftspartner"), t("BP-ID (GTS)"), t("Zeitpunkt"), t("Sanktionsliste"), t("ETS vorher"), t("ETS neu"), t("Quelle"), t("Referenz"), t("Erfasst von"), t("Kommentar")],
