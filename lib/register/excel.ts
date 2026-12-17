@@ -3,7 +3,7 @@ import type { BlockedPartner, CountryContact } from "./types";
 import { classificationHistory, etsCategories, formatDate, formatDateTime, overallStatus } from "./workflow";
 
 type Translator = (message: string, ...args: (string | number | undefined)[]) => string;
-type Cell = { value: string | number | boolean | Date; type?: StringConstructor | NumberConstructor | BooleanConstructor | DateConstructor; fontWeight?: "bold"; format?: string; wrap?: boolean; align?: "left" } | null;
+export type Cell = { value: string | number | boolean | Date; type?: StringConstructor | NumberConstructor | BooleanConstructor | DateConstructor; fontWeight?: "bold"; format?: string; wrap?: boolean; align?: "left" } | null;
 export type Sheet = { sheet: string; data: Cell[][]; columns: { width: number }[]; stickyRowsCount: number };
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

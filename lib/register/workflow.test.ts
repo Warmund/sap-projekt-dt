@@ -130,7 +130,7 @@ test("the last completed step closes the block and records it (BL-034)", () => {
 test("list import plan matches by BP ID or name and offers a restart only for sanctioned-without-block cases", () => {
   const list = EXTERNAL_LISTS[0];
   const [first, second] = list.entries;
-  const known = { ...base, id: "k1", bpId: first.bpId, decision: "approved" as const };
+  const known = { ...base, id: "k1", bpId: first.bpId!, decision: "approved" as const };
   const noBlock = decide({ ...base, id: "k2", bpId: "other-id", name: second.name.toUpperCase().replace(",", "") }, "sanctionedNoBlock", "Reviewer", "x", now);
   const plan = planListImport(list, [known, noBlock]);
   assert.equal(plan[0].action, "addList");

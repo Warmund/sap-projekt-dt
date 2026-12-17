@@ -5,7 +5,11 @@ import type { BlockedPartner, EtsCategory } from "./types";
 import { classify, currentListings, RESTARTABLE_DECISIONS, type ClassifyInput } from "./workflow";
 
 export type ExternalListEntry = {
-  bpId: string; erpId: string; name: string; country: string; region: string; ets: EtsCategory; reference: string;
+  name: string; country: string; ets: EtsCategory;
+  /** Bei hochgeladenen Listen optional. Ohne BP-ID kann nur ein bekannter Kunde (Abgleich über den Namen) ergänzt werden. */
+  bpId?: string; erpId?: string; region?: string; reference?: string;
+  /** Zeile in der hochgeladenen Datei (für Hinweise in der Vorschau). */
+  row?: number;
 };
 
 export type ExternalList = {
@@ -38,8 +42,11 @@ export function findExternalList(id: string) {
   return EXTERNAL_LISTS.find((list) => list.id === id);
 }
 
+/** Kennung für hochgeladene Listen; die Demo-Listen haben eigene IDs. */
+export const UPLOADED_LIST_ID = "upload";
+
 export function listSource(list: ExternalList) {
-  return `Listenimport: ${list.name}, Stand ${list.version}`;
+  return list.id === UPLOADED_LIST_ID ? `Listenimport: ${list.name}, Datei ${list.version}` : `Listenimport: ${list.name}, Stand ${list.version}`;
 }
 
 /** Name ohne Satzzeichen und Groß-/Kleinschreibung für den Abgleich. */
@@ -47,7 +54,7 @@ export function normalizeName(name: string) {
   return name.toLocaleLowerCase("de").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-export type ImportAction = "new" | "addList" | "changeEts" | "unchanged";
+export type ImportAction = "new" | "addList" | "changeEts" | "unchanged" | "skipped";
 
 export type ImportPlanItem = {
   entry: ExternalListEntry;
@@ -57,15 +64,23 @@ export type ImportPlanItem = {
   previousEts?: EtsCategory;
   /** Kunde ist „Sanktioniert ohne Sperre“ oder abgelehnt: Sperrschritte können direkt starten. */
   canStartBlocking: boolean;
+  /** Grund, wenn der Eintrag nicht übernommen wird. */
+  reason?: string;
 };
 
 /** Abgleich der Liste mit dem Register: zuerst über die BP-ID, sonst über den Namen. */
 export function planListImport(list: ExternalList, partners: BlockedPartner[]): ImportPlanItem[] {
   const byBp = new Map(partners.map((p) => [p.bpId, p]));
   const byName = new Map(partners.map((p) => [normalizeName(p.name), p]));
-  return list.entries.map((entry) => {
-    const partner = byBp.get(entry.bpId) ?? byName.get(normalizeName(entry.name));
-    if (!partner) return { entry, action: "new", canStartBlocking: false };
+  const used = new Set<string>();
+  return list.entries.map((entry): ImportPlanItem => {
+    const partner = (entry.bpId ? byBp.get(entry.bpId) : undefined) ?? byName.get(normalizeName(entry.name));
+    // Ohne BP-ID lässt sich kein neuer Registereintrag anlegen; in echt käme sie aus dem Screening in GTS.
+    if (!partner) return entry.bpId
+      ? { entry, action: "new", canStartBlocking: false }
+      : { entry, action: "skipped", canStartBlocking: false, reason: "Kein Kunde im Register gefunden und keine BP-ID angegeben" };
+    if (used.has(partner.id)) return { entry, action: "skipped", partner, canStartBlocking: false, reason: "Derselbe Kunde steht schon weiter oben in der Liste" };
+    used.add(partner.id);
     const known = currentListings(partner).find((listing) => listing.list === list.name);
     const action: ImportAction = !known ? "addList" : known.ets === entry.ets ? "unchanged" : "changeEts";
     return {

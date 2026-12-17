@@ -19,6 +19,7 @@ test("only Export Kontrolle can edit the workspace and SCG can confirm only IRDP
     { kind: "migrate", ...record, comment: "" },
     { kind: "reclassify", ...record, list: "EU", ets: "ETS4", comment: "", startBlocking: true },
     { kind: "importList", listId: "uk-demo", startBlockingBpIds: [] },
+    { kind: "importUploadedList", name: "UN", fileName: "un.xlsx", entries: [], startBlockingBpIds: [] },
     { kind: "complete", ...record, step: "suser" },
     { kind: "createFromGts", bpId: "1000611", tagIds: [], sanctionsLists: ["EU"] },
     { kind: "createTag", name: "Example" },
