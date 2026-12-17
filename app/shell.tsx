@@ -73,8 +73,16 @@ export function Shell({ user, initialRegister, initialView, initialPartnerId }: 
     else url.searchParams.set("view", nextView);
     if (nextView === "rg-detail" && partnerId) url.searchParams.set("case", partnerId);
     else url.searchParams.delete("case");
-    window.history.replaceState(null, "", url);
+    // Eigener Verlaufseintrag je Ansicht: Der Zurück-Knopf des Browsers führt zur vorherigen Ansicht statt aus der App.
+    if (url.href === window.location.href) window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
   }
+
+  useEffect(() => {
+    const onPop = () => setView(readWorkspaceView(new URL(window.location.href).searchParams.get("view") ?? "rg-dashboard"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const signOut = async () => {
     setMenuOpener(null);

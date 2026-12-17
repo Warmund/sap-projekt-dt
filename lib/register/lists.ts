@@ -2,7 +2,7 @@
 // In echt liefert das Screening in SAP GTS die Zuordnung zur Business Partner ID; die Demo-Liste
 // enthält sie deshalb schon (simulierter Abgleich).
 import type { BlockedPartner, EtsCategory } from "./types";
-import { classify, currentListings, RESTARTABLE_DECISIONS, type ClassifyInput } from "./workflow";
+import { classify, CSV_LIST_PLACEHOLDER, currentListings, RESTARTABLE_DECISIONS, type ClassifyInput } from "./workflow";
 
 export type ExternalListEntry = {
   name: string; country: string; ets: EtsCategory;
@@ -95,3 +95,27 @@ export function classifyFromList(p: BlockedPartner, list: ExternalList, entry: E
   const input: ClassifyInput = { list: list.name, ets: entry.ets, by, source: listSource(list), reference: entry.reference, startBlocking };
   return classify(p, input, now);
 }
+
+/** Gängige Sanktionslisten als Vorschlag, damit Listennamen einheitlich bleiben. Freitext bleibt möglich. */
+export const KNOWN_SANCTIONS_LISTS: readonly string[] = [
+  "EU-Sanktionsliste", "US-SDN-Liste", "UK-Sanktionsliste", "UN-Sanktionsliste", "Schweizer Sanktionsliste (SECO)",
+];
+
+/** „ETS 4“ o. Ä. ist eine Kategorie, kein Listenname. */
+export function looksLikeEtsCategory(name: string) {
+  return /^\s*ets\s*-?\s*\d+\s*$/i.test(name);
+}
+
+/** Fehlertext für einen ungeeigneten Listennamen, sonst undefined. */
+export function listNameProblem(name: string) {
+  return looksLikeEtsCategory(name) ? "Das ist eine ETS-Kategorie, kein Name einer Sanktionsliste. Wähle die Liste, z. B. EU-Sanktionsliste, und die Kategorie getrennt." : undefined;
+}
+
+/** Vorschläge: bekannte Listen plus alle Listen, die im Register schon vorkommen. */
+export function listSuggestions(partners: BlockedPartner[]) {
+  const used = partners.flatMap((p) => currentListings(p).map((listing) => listing.list));
+  return [...new Set([...KNOWN_SANCTIONS_LISTS, ...used])]
+    .filter((name) => name !== CSV_LIST_PLACEHOLDER && !looksLikeEtsCategory(name))
+    .sort((a, b) => a.localeCompare(b, "de"));
+}
+

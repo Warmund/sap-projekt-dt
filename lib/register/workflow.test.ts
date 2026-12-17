@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
 import { approvalRecipients, completionMail, completionRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
 import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, RESTART_TEXT, stepStatuses } from "./workflow";
-import { EXTERNAL_LISTS, classifyFromList, planListImport } from "./lists";
+import { EXTERNAL_LISTS, classifyFromList, listNameProblem, listSuggestions, looksLikeEtsCategory, planListImport } from "./lists";
 import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
 
@@ -183,3 +183,16 @@ test("mail drafts: approval goes to other Export Control users, S-User mail to t
   assert.ok(href.startsWith(`mailto:${EMBARGO_TEAM_EMAIL}?subject=`));
   assert.ok(decodeURIComponent(href).includes(`BP ${base.bpId}`));
 });
+
+test("list names: known lists are suggested, ETS categories are rejected as list names", () => {
+  for (const name of ["ETS 4", "ets4", " ETS-8 "]) assert.equal(looksLikeEtsCategory(name), true);
+  for (const name of ["EU-Sanktionsliste", "ETS-Liste Dezember", "UN 2026"]) assert.equal(looksLikeEtsCategory(name), false);
+  assert.ok(listNameProblem("ETS 8"));
+  assert.equal(listNameProblem("US-SDN-Liste"), undefined);
+  const withOddList = classify(decide(base, "approved", "Reviewer", "", now), { list: "ETS 4", ets: "ETS4", by: "EC", source: "Manuell" }, now);
+  const suggestions = listSuggestions([withOddList, { ...base, sanctionsList: CSV_LIST_PLACEHOLDER, sanctionsLists: [CSV_LIST_PLACEHOLDER] }]);
+  assert.ok(suggestions.includes("EU-Sanktionsliste") && suggestions.includes("UK-Sanktionsliste"));
+  assert.ok(!suggestions.includes("ETS 4") && !suggestions.includes(CSV_LIST_PLACEHOLDER));
+  assert.equal(new Set(suggestions).size, suggestions.length);
+});
+

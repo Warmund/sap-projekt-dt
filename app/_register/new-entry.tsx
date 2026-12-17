@@ -1,4 +1,6 @@
 "use client";
+import { ListNameInput } from "./list-name-input";
+import { listNameProblem } from "../../lib/register/lists";
 
 import { useState, type FormEvent } from "react";
 import { DynamicPage } from "@ui5/webcomponents-react/DynamicPage";
@@ -129,7 +131,7 @@ export function RegisterNewEntry() {
         {draft && <Text className="rg-muted">{t("Nach dem Anlegen geht der Fall zur Vier-Augen-Freigabe.")}</Text>}
         <div className="rg-actions rg-actions-end">
           <Button design="Transparent" disabled={saving} onClick={() => open("rg-register")}>{t("Abbrechen")}</Button>
-          {draft && <Button design="Emphasized" disabled={saving || loading || invalidBlockingDate || !lists.some((list) => list.trim())} onClick={create}>
+          {draft && <Button design="Emphasized" disabled={saving || loading || invalidBlockingDate || !lists.some((list) => list.trim()) || lists.some((list) => !!listNameProblem(list))} onClick={create}>
             {t("Datensatz anlegen, zur Freigabe")}
           </Button>}
         </div>
@@ -178,8 +180,8 @@ function GtsPreview({ partner, lists, onListsChange, saving }: {
         ]} />
         <Label>{t("Sanktionslisten")}</Label>
         {lists.map((list, index) => <div className="rg-actions" key={index}>
-          <Input value={list} maxlength={300} disabled={saving} accessibleName={t("Sanktionsliste {0}", index + 1)}
-            onInput={(event) => onListsChange(lists.map((value, i) => i === index ? event.target.value : value))} />
+          <ListNameInput value={list} disabled={saving} accessibleName={t("Sanktionsliste {0}", index + 1)}
+            onChange={(next) => onListsChange(lists.map((value, i) => i === index ? next : value))} />
           <Button design="Transparent" disabled={saving} accessibleName={t("Sanktionsliste {0} entfernen", index + 1)}
             onClick={() => onListsChange(lists.filter((_, i) => i !== index))}>{t("Entfernen")}</Button>
         </div>)}

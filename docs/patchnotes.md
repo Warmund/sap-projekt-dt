@@ -1,5 +1,13 @@
 # Patchnotes Sanktionsregister
 
+## 17.12.2026: Listenauswahl und Bedienung
+
+- **Listennamen mit Vorschlägen:** Beim Ergänzen einer Liste (Kunde → Stammdaten → „Einstufung ändern oder Liste ergänzen“ → „Neue Liste ergänzen …“), beim Erfassen aus GTS (Neuer Datensatz) und beim Namen einer hochgeladenen Liste schlägt das Feld bekannte Listen vor: EU-Sanktionsliste, US-SDN-Liste, UK-Sanktionsliste, UN-Sanktionsliste, Schweizer Sanktionsliste (SECO) sowie alle Listen, die im Register schon vorkommen. Eigene Namen sind weiter möglich.
+- **Keine ETS-Kategorie als Listenname:** Eingaben wie „ETS 4“ werden rot markiert und nicht gespeichert, auch der Server lehnt sie ab. Bestehende Listen mit solchen Namen lassen sich weiter umstufen oder entfernen.
+- **Zurück-Pfeil:** Im Kopf eines Kunden steht links neben dem Namen ein Pfeil zurück zum Register.
+- **Suche bleibt erhalten:** Suchbegriff, Filter und Sortierung im Register bleiben stehen, wenn man einen Kunden öffnet und zurückkommt.
+- **Browser-Zurück funktioniert:** Jede Ansicht hat jetzt einen eigenen Eintrag im Browserverlauf. Der Zurück-Knopf des Browsers führt zur vorherigen Ansicht, statt die App zu verlassen.
+
 ## 17.12.2026: Kunde von einer Sanktionsliste entfernen
 
 - **Neu:** Kunde öffnen → Tab Stammdaten → „Sanktionslisten und ETS-Kategorien“. Steht ein Kunde auf mehreren Listen, hat jede Zeile ein Papierkorb-Symbol. Nach einer Begründung (Pflicht, z. B. „Delisting laut Listenupdate vom …“) ist der Kunde nicht mehr auf dieser Liste.

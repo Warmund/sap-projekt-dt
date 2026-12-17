@@ -2,7 +2,7 @@ import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import { classify, completeStep, currentListings, removeListing, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
-import { classifyFromList, findExternalList, listSource, planListImport, type ExternalList } from "./lists";
+import { classifyFromList, findExternalList, listNameProblem, listSource, planListImport, type ExternalList } from "./lists";
 import { parseListRows, TEMPLATE_COLUMNS, uploadedList, validListName, MAX_UPLOAD_ROWS } from "./list-upload";
 import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "./types";
 
@@ -148,6 +148,8 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
       throw new RegisterError("Gib mindestens eine Sanktionsliste an.");
     }
     const sanctionsLists = [...new Set(requestedLists.map((value) => text(value, 300)))];
+    const badList = command.kind === "createFromGts" ? sanctionsLists.map(listNameProblem).find(Boolean) : undefined;
+    if (badList) throw new RegisterError(badList);
     const listReference = command.kind === "create" || sanctionsLists[0] === p.sanctionsList ? p.listReference : undefined;
     const blockedAt = new Date(p.gtsBlockedAt);
     if (!Number.isFinite(blockedAt.getTime())) throw new RegisterError("Ungültiges Sperrdatum.");
@@ -260,6 +262,9 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     if (!ETS_VALUES.includes(command.ets)) throw new RegisterError("Ungültige ETS-Kategorie.");
     const list = text(command.list, 300, false);
     if (!list) throw new RegisterError("Gib eine Sanktionsliste an.");
+    const known = currentListings(p).some((listing) => listing.list === list);
+    const problem = known ? undefined : listNameProblem(list);
+    if (problem) throw new RegisterError(problem);
     if (command.startBlocking !== undefined && typeof command.startBlocking !== "boolean") throw new RegisterError("Ungültige Registeraktion.");
     if (command.startBlocking && !RESTARTABLE_DECISIONS.includes(p.decision)) throw new RegisterError("Sperrschritte lassen sich nur bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ neu starten.");
     next = classify(p, { list, ets: command.ets, by: actor.name, comment: text(command.comment ?? "", 2000, false), source: "Manuell", startBlocking: !!command.startBlocking });

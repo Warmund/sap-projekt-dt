@@ -1,10 +1,10 @@
 "use client";
+import { ListNameInput } from "./list-name-input";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
 import { CheckBox } from "@ui5/webcomponents-react/CheckBox";
 import { DynamicPage } from "@ui5/webcomponents-react/DynamicPage";
 import { DynamicPageTitle } from "@ui5/webcomponents-react/DynamicPageTitle";
-import { Input } from "@ui5/webcomponents-react/Input";
 import { Label } from "@ui5/webcomponents-react/Label";
 import { Link } from "@ui5/webcomponents-react/Link";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
@@ -132,8 +132,8 @@ export function RegisterListImport() {
           </div>
           {isUpload && <div className="rg-field">
             <Label for="rg-import-name" required>{t("Name der Liste")}</Label>
-            <Input id="rg-import-name" value={listName} maxlength={200} disabled={saving} accessibleName={t("Name der Liste")}
-              placeholder={t("z. B. UN-Sanktionsliste Dezember")} onInput={(event) => { setListName(event.target.value); reset(); }} />
+            <ListNameInput id="rg-import-name" value={listName} maxlength={200} disabled={saving} accessibleName={t("Name der Liste")}
+              placeholder={t("z. B. UN-Sanktionsliste Dezember")} onChange={(next) => { setListName(next); reset(); }} />
           </div>}
         </div>
 

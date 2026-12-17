@@ -3,7 +3,7 @@
 import { rowsOf } from "./csv";
 import type { EtsCategory } from "./types";
 import { CSV_LIST_PLACEHOLDER, ETS_ORDER } from "./workflow";
-import { UPLOADED_LIST_ID, type ExternalList, type ExternalListEntry } from "./lists";
+import { listNameProblem, UPLOADED_LIST_ID, type ExternalList, type ExternalListEntry } from "./lists";
 
 export const MAX_UPLOAD_ROWS = 2000;
 
@@ -92,7 +92,7 @@ export function validListName(name: string) {
   if (!value) return "Gib der Liste einen Namen.";
   if (value.length > 200) return "Der Listenname darf höchstens 200 Zeichen haben.";
   if (value === CSV_LIST_PLACEHOLDER) return "Dieser Name ist für importierte Bestandsdaten reserviert.";
-  return undefined;
+  return listNameProblem(value);
 }
 
 /** Hochgeladene Liste in dieselbe Form wie die Demo-Listen bringen. */
