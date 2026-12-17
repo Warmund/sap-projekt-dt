@@ -1,5 +1,13 @@
 # Patchnotes Sanktionsregister
 
+## 17.12.2026: Eigene Sanktionsliste hochladen
+
+- **Neu:** Im Listenimport (Administration → Listenimport) gibt es unter „Liste“ die Auswahl **„Eigene Datei hochladen …“**. Erlaubt sind Excel (.xlsx) und CSV (Komma oder Semikolon). Der Name der Liste ist Pflicht und wird mit dem Dateinamen vorbelegt.
+- **Vorlage:** „Vorlage herunterladen“ liefert eine Excel-Datei mit den Spalten Name, Land, ETS-Kategorie (Pflicht) sowie BP-ID, ERP-ID, Region, Referenz (optional) und zwei erfundenen Beispielzeilen. Englische Überschriften und die Spalten aus dem SAP-Kundenexport (z. B. „Customer Name“, „CRM“, „ETS Category“) werden ebenfalls erkannt. „ETS 4“ wird als ETS4 gelesen.
+- **Prüfung:** Zeilen ohne Name, Land oder gültige ETS-Kategorie und doppelte BP-IDs werden mit Zeilennummer angezeigt und nicht übernommen. Ohne BP-ID wird nur ein Kunde ergänzt, der schon im Register steht (Abgleich über den Namen); ein neuer Fall braucht eine BP-ID. Steht derselbe Kunde zweimal in der Datei, zählt nur der erste Eintrag.
+- **Danach** wie bei der Demo-Liste: Vorschau, dann „Import übernehmen“. Der Server prüft die Einträge beim Übernehmen erneut. Im Verlauf steht als Quelle „Listenimport: <Name>, Datei <Dateiname>“.
+- **Offen mit SAP:** In welchem Format liegen die Listen bei SAP vor, und welche Spalten gibt es?
+
 ## 17.12.2026: Darstellung der Online-Demo repariert
 
 - **Fehler:** Seit dem Update auf Next.js 16.5.1 (15.12.2026) fehlten in der Online-Demo die Stilparameter der SAP-Komponenten. Navigation, Knöpfe, Tabs, Auswahllisten, Hinweisleisten und Seitenköpfe waren dadurch ungestylt, Symbole standen im Text, Kopfzeilen hatten keinen Hintergrund. Lokal mit `npm run dev` trat der Fehler nicht auf.
