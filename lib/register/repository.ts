@@ -1,14 +1,19 @@
 import { findGtsPartner } from "./gts";
 import { db } from "../db";
 import { Prisma } from "../generated/prisma/client";
-import { classify, completeStep, currentListings, removeListing, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, RESTARTABLE_DECISIONS, STEP_DEFS, type ReviewDecision } from "./workflow";
-import { classifyFromList, findExternalList, listNameProblem, listSource, planListImport, type ExternalList } from "./lists";
+import { classify, completeStep, currentListings, removeListing, decide, migrate, notificationPending, stepStatuses, AUTO_RESULT, ETS_ORDER, PERSISTED_STEPS, STEP_DEFS, type ReviewDecision } from "./workflow";
+import { classifyFromList, findExternalList, listSource, normalizeSanctionList, planListImport, UPLOADED_LIST_ID, type ExternalList } from "./lists";
 import { parseListRows, TEMPLATE_COLUMNS, uploadedList, validListName, MAX_UPLOAD_ROWS } from "./list-upload";
-import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "./types";
+import type { BlockedPartner, CountryContact, EtsCategory, SanctionList, StepKey, Tenant } from "./types";
 
 export class RegisterError extends Error {}
 
-const include = { tags: true, tenants: true, steps: true, audit: { orderBy: { at: "asc" as const } }, classifications: { orderBy: [{ at: "asc" as const }, { id: "asc" as const }] } };
+const attachmentFields = { id: true, step: true, fileName: true, size: true, uploadedBy: true, uploadedAt: true } as const;
+const include = {
+  tags: true, tenants: true, steps: true, audit: { orderBy: { at: "asc" as const } },
+  classifications: { orderBy: [{ at: "asc" as const }, { id: "asc" as const }] },
+  attachments: { select: attachmentFields, orderBy: { uploadedAt: "asc" as const } },
+};
 type PartnerRow = Prisma.RegisterPartnerGetPayload<{ include: typeof include }>;
 function partnerView(p: PartnerRow): BlockedPartner {
   return {
@@ -31,17 +36,20 @@ function partnerView(p: PartnerRow): BlockedPartner {
       at: c.at.toISOString(), by: c.by, list: c.list, ets: c.ets, previousEts: c.previousEts ?? undefined,
       ...decodeSource(c.source), reference: c.reference ?? undefined, comment: c.comment ?? undefined,
     })),
+    attachments: p.attachments.map((a) => ({ id: a.id, step: a.step as StepKey, fileName: a.fileName, size: a.size, uploadedBy: a.uploadedBy, uploadedAt: a.uploadedAt.toISOString() })),
     spl: p.spl, ruItConsultancyBan: p.ruItConsultancyBan, ukraineCrisis: p.ukraineCrisis, version: p.version,
   };
 }
 
 export async function readRegister() {
-  const [partners, contacts, tags] = await Promise.all([
+  const [partners, contacts, tags, lists] = await Promise.all([
     db.registerPartner.findMany({ include, orderBy: [{ gtsBlockedAt: "desc" }, { bpId: "asc" }] }),
     db.registerContact.findMany({ orderBy: { region: "asc" } }),
     db.registerTag.findMany({ orderBy: { name: "asc" } }),
+    db.registerSanctionList.findMany({ orderBy: { code: "asc" } }),
   ]);
-  return { tags, partners: partners.map(partnerView), contacts: contacts.map((c) => ({ ...c, lastChecked: c.lastChecked?.toISOString() ?? null })) };
+  const sanctionLists: SanctionList[] = lists.map(({ id, code, name, regulator, description }) => ({ id, code, name, regulator, description }));
+  return { tags, sanctionLists, partners: partners.map(partnerView), contacts: contacts.map((c) => ({ ...c, lastChecked: c.lastChecked?.toISOString() ?? null })) };
 }
 export type RegisterData = Awaited<ReturnType<typeof readRegister>>;
 export type RegisterCommand =
@@ -51,10 +59,13 @@ export type RegisterCommand =
   | { kind: "setTags"; id: string; version: number; tagIds: string[] }
   | { kind: "decide"; id: string; version: number; decision: ReviewDecision; comment: string }
   | { kind: "migrate"; id: string; version: number; comment: string }
-  | { kind: "reclassify"; id: string; version: number; list: string; ets: EtsCategory; comment: string; startBlocking?: boolean }
+  | { kind: "reclassify"; id: string; version: number; list: string; ets: EtsCategory; comment: string }
   | { kind: "removeListing"; id: string; version: number; list: string; comment: string }
-  | { kind: "importList"; listId: string; startBlockingBpIds: string[] }
-  | { kind: "importUploadedList"; name: string; fileName: string; entries: UploadedEntryInput[]; startBlockingBpIds: string[] }
+  | { kind: "importList"; listId: string }
+  | { kind: "importUploadedList"; name: string; fileName: string; entries: UploadedEntryInput[] }
+  | { kind: "saveSanctionList"; id?: string; code: string; name: string; regulator: string; description: string }
+  | { kind: "deleteSanctionList"; id: string }
+  | { kind: "removeAttachment"; attachmentId: string }
   | { kind: "complete"; id: string; version: number; step: StepKey; result?: string }
   | { kind: "addTenant"; id: string; version: number; tenant: Tenant }
   | { kind: "removeTenant"; id: string; version: number; tenantId: string }
@@ -92,6 +103,51 @@ function parseBlockingStart(value: unknown): Date | undefined {
   return day;
 }
 
+/** Neue Zuordnungen nur zu Listen aus den Stammdaten (Administration → Sanktionslisten). */
+async function requireKnownLists(tx: Prisma.TransactionClient | typeof db, codes: string[]) {
+  const found = await tx.registerSanctionList.findMany({ where: { code: { in: codes } }, select: { code: true } });
+  const missing = codes.find((code) => !found.some((list) => list.code === code));
+  if (missing) throw new RegisterError(`Die Sanktionsliste „${missing}“ fehlt in den Stammdaten. Lege sie unter Administration → Sanktionslisten an.`);
+}
+
+/** Wird die Liste (Kürzel) bei einem Kunden verwendet, auch im Verlauf? */
+async function listInUse(tx: Prisma.TransactionClient, code: string) {
+  const [partners, history] = await Promise.all([
+    tx.registerPartner.count({ where: { OR: [{ sanctionsLists: { has: code } }, { sanctionsList: code }] } }),
+    tx.registerClassification.count({ where: { list: code } }),
+  ]);
+  return partners + history > 0;
+}
+
+async function saveSanctionList(command: Extract<RegisterCommand, { kind: "saveSanctionList" }>) {
+  const normalized = normalizeSanctionList(command);
+  if ("error" in normalized) throw new RegisterError(normalized.error);
+  const { value } = normalized;
+  try {
+    await db.$transaction(async (tx) => {
+      if (!command.id) { await tx.registerSanctionList.create({ data: value }); return; }
+      const current = await tx.registerSanctionList.findUnique({ where: { id: text(command.id, 100) } });
+      if (!current) throw new RegisterError("Diese Sanktionsliste gibt es nicht mehr. Bitte neu laden.");
+      if (current.code !== value.code && await listInUse(tx, current.code)) {
+        throw new RegisterError("Das Kürzel lässt sich nicht ändern, weil Kunden diese Liste haben. Bezeichnung, Regulator und Beschreibung sind änderbar.");
+      }
+      await tx.registerSanctionList.update({ where: { id: current.id }, data: value });
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new RegisterError("Eine Liste mit diesem Kürzel gibt es schon.");
+    throw error;
+  }
+}
+
+async function deleteSanctionList(id: string) {
+  await db.$transaction(async (tx) => {
+    const current = await tx.registerSanctionList.findUnique({ where: { id } });
+    if (!current) throw new RegisterError("Diese Sanktionsliste gibt es nicht mehr. Bitte neu laden.");
+    if (await listInUse(tx, current.code)) throw new RegisterError("Die Liste ist bei Kunden zugeordnet und kann nicht gelöscht werden.");
+    await tx.registerSanctionList.delete({ where: { id } });
+  });
+}
+
 export async function lookupGtsPartner(value: string) {
   if (typeof value !== "string" || !value.trim() || value.length > 100) {
     throw new RegisterError("Gib eine Business Partner ID ein.");
@@ -126,6 +182,9 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
     });
     return;
   }
+  if (command.kind === "saveSanctionList") { await saveSanctionList(command); return; }
+  if (command.kind === "deleteSanctionList") { await deleteSanctionList(text(command.id, 100)); return; }
+  if (command.kind === "removeAttachment") { await removeAttachment(text(command.attachmentId, 100), actor); return; }
   if (command.kind === "contact") {
     const c = command.contact;
     if (!c || !Array.isArray(c.countries) || c.countries.length > 250) throw new RegisterError("Ungültige Länderliste.");
@@ -148,8 +207,7 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
       throw new RegisterError("Gib mindestens eine Sanktionsliste an.");
     }
     const sanctionsLists = [...new Set(requestedLists.map((value) => text(value, 300)))];
-    const badList = command.kind === "createFromGts" ? sanctionsLists.map(listNameProblem).find(Boolean) : undefined;
-    if (badList) throw new RegisterError(badList);
+    if (command.kind === "createFromGts") await requireKnownLists(db, sanctionsLists);
     const listReference = command.kind === "create" || sanctionsLists[0] === p.sanctionsList ? p.listReference : undefined;
     const blockedAt = new Date(p.gtsBlockedAt);
     if (!Number.isFinite(blockedAt.getTime())) throw new RegisterError("Ungültiges Sperrdatum.");
@@ -198,11 +256,11 @@ export async function changeRegister(command: RegisterCommand, actor: { id: stri
   if (command.kind === "importList") {
     const list = findExternalList(text(command.listId, 100));
     if (!list) throw new RegisterError("Diese Sanktionsliste ist nicht verfügbar.");
-    await importExternalList(list, command.startBlockingBpIds, actor);
+    await importExternalList(list, actor);
     return;
   }
   if (command.kind === "importUploadedList") {
-    await importExternalList(uploadedListFromCommand(command), command.startBlockingBpIds, actor);
+    await importExternalList(uploadedListFromCommand(command), actor);
     return;
   }
   if (!["decide", "complete", "migrate", "reclassify", "removeListing"].includes(command.kind)) throw new RegisterError("Unbekannte Registeraktion.");
@@ -262,13 +320,11 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     if (!ETS_VALUES.includes(command.ets)) throw new RegisterError("Ungültige ETS-Kategorie.");
     const list = text(command.list, 300, false);
     if (!list) throw new RegisterError("Gib eine Sanktionsliste an.");
+    // Bestehende Zuordnungen bleiben nutzbar, neue Listen nur aus den Stammdaten.
     const known = currentListings(p).some((listing) => listing.list === list);
-    const problem = known ? undefined : listNameProblem(list);
-    if (problem) throw new RegisterError(problem);
-    if (command.startBlocking !== undefined && typeof command.startBlocking !== "boolean") throw new RegisterError("Ungültige Registeraktion.");
-    if (command.startBlocking && !RESTARTABLE_DECISIONS.includes(p.decision)) throw new RegisterError("Sperrschritte lassen sich nur bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“ neu starten.");
-    next = classify(p, { list, ets: command.ets, by: actor.name, comment: text(command.comment ?? "", 2000, false), source: "Manuell", startBlocking: !!command.startBlocking });
-    if (next === p) throw new RegisterError("Keine Änderung: Diese Liste hat bereits diese ETS-Kategorie.");
+    if (!known) await requireKnownLists(tx, [list]);
+    next = classify(p, { list, ets: command.ets, by: actor.name, comment: text(command.comment ?? "", 2000, false), source: "Manuell" });
+    if (next === p) throw new RegisterError("Keine Änderung: Der Kunde steht schon auf dieser Liste und hat bereits diese ETS-Kategorie.");
   } else if (command.kind === "removeListing") {
     const list = text(command.list, 300);
     const comment = text(command.comment, 2000);
@@ -285,12 +341,19 @@ async function changePartner(tx: Prisma.TransactionClient, command: PartnerComma
     next = completeStep(p, command.step, actor.name, result, now);
   }
   const changed = await tx.registerPartner.updateMany({ where: { id, version: command.version }, data: {
-    version: { increment: 1 }, decision: next.decision, decidedBy: next.decidedBy,
-    decidedAt: next.decidedAt ? new Date(next.decidedAt) : undefined, decisionComment: next.decisionComment,
+    version: { increment: 1 }, ...decisionData(next),
     ets: next.ets, sanctionsList: next.sanctionsList, sanctionsLists: next.sanctionsLists,
   } });
   if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
   await persistChanges(tx, row, p, next);
+}
+
+/** Entscheidungsfelder; null setzt sie zurück, wenn ein Fall nach einer Umstufung erneut zur Freigabe geht. */
+function decisionData(next: BlockedPartner) {
+  return {
+    decision: next.decision, decidedBy: next.decidedBy ?? null,
+    decidedAt: next.decidedAt ? new Date(next.decidedAt) : null, decisionComment: next.decisionComment ?? null,
+  };
 }
 
 /** Neue Rückmeldungen, Audit-Einträge und Einträge im Einstufungsverlauf speichern. */
@@ -319,10 +382,11 @@ async function persistChanges(tx: Prisma.TransactionClient, row: PartnerRow, p: 
  * Listenimport: bekannte Kunden erhalten die Liste mit ihrer ETS-Kategorie, neue Treffer kommen „Zur Freigabe“ ins Register.
  * Der Abgleich läuft auf dem aktuellen Datenbankstand, nicht auf der Vorschau im Browser.
  */
-async function importExternalList(list: ExternalList, startBlockingBpIds: string[], actor: { id: string; name: string }) {
-  if (!Array.isArray(startBlockingBpIds) || startBlockingBpIds.length > 5000) throw new RegisterError("Ungültige Registeraktion.");
-  const startBlocking = new Set(startBlockingBpIds.map((id) => text(id, 100)));
+async function importExternalList(list: ExternalList, actor: { id: string; name: string }) {
   await db.$transaction(async (tx) => {
+    // Hochgeladene Listen gehören zu einer Liste aus den Stammdaten; die Demo-Liste legt ihren Eintrag selbst an.
+    if (list.id === UPLOADED_LIST_ID) await requireKnownLists(tx, [list.name]);
+    else await tx.registerSanctionList.upsert({ where: { code: list.name }, update: {}, create: { code: list.name, name: list.name, regulator: list.authority } });
     const rows = await tx.registerPartner.findMany({ include });
     const plan = planListImport(list, rows.map(partnerView));
     if (!plan.some((item) => item.action !== "unchanged" && item.action !== "skipped")) throw new RegisterError("Keine Änderung: Alle Einträge dieser Liste sind bereits im Register erfasst.");
@@ -344,16 +408,65 @@ async function importExternalList(list: ExternalList, startBlockingBpIds: string
       }
       const row = rows.find((candidate) => candidate.id === item.partner!.id)!;
       const p = partnerView(row);
-      const next = classifyFromList(p, list, entry, actor.name, startBlocking.has(p.bpId) && item.canStartBlocking, now);
+      const next = classifyFromList(p, list, entry, actor.name, now);
       const changed = await tx.registerPartner.updateMany({ where: { id: p.id, version: row.version }, data: {
         version: { increment: 1 }, ets: next.ets, sanctionsList: next.sanctionsList, sanctionsLists: next.sanctionsLists,
-        decision: next.decision, decidedBy: next.decidedBy, decidedAt: next.decidedAt ? new Date(next.decidedAt) : undefined,
-        decisionComment: next.decisionComment,
+        ...decisionData(next),
       } });
       if (changed.count !== 1) throw new RegisterError("Datensatz wurde inzwischen geändert. Bitte neu laden.");
       await persistChanges(tx, row, p, next);
     }
   }, { timeout: 30_000 });
+}
+
+/** Höchstgröße eines Nachweises. Vercel nimmt höchstens 4,5 MB je Anfrage an. */
+export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+/** Erlaubte Dateien: Dokumente, Bilder, E-Mails. Heruntergeladen wird immer als Datei, nie im Browser geöffnet. */
+export const ATTACHMENT_EXTENSIONS = ["pdf", "png", "jpg", "jpeg", "msg", "eml", "txt", "docx", "xlsx", "csv"] as const;
+/** Schritte, zu denen ein Nachweis hochgeladen werden kann. */
+export const ATTACHMENT_STEPS: readonly StepKey[] = ["cloud"];
+
+/** Nachweis zu einem Sperrschritt speichern (z. B. Ticket der LoB zur Cloud-Sperre). Möglich, sobald der Schritt läuft. */
+export async function addAttachment(input: { partnerId: string; step: string; fileName: string; mimeType: string; data: Uint8Array }, actor: { id: string; name: string }) {
+  const step = ATTACHMENT_STEPS.find((candidate) => candidate === input.step);
+  if (!step) throw new RegisterError("Zu diesem Schritt kann kein Nachweis hochgeladen werden.");
+  const fileName = text(input.fileName.replace(/[\\/\u0000-\u001f]/g, "_"), 200);
+  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+  if (!ATTACHMENT_EXTENSIONS.some((allowed) => allowed === extension)) throw new RegisterError("Dieser Dateityp ist nicht erlaubt. Erlaubt sind PDF, Bilder, E-Mails, Text, Word und Excel.");
+  if (!input.data.length) throw new RegisterError("Die Datei ist leer.");
+  if (input.data.length > MAX_ATTACHMENT_BYTES) throw new RegisterError("Die Datei ist zu groß (höchstens 3 MB).");
+  const partnerId = text(input.partnerId, 100);
+  await db.$transaction(async (tx) => {
+    const row = await tx.registerPartner.findUnique({ where: { id: partnerId }, include });
+    if (!row) throw new RegisterError("Diesen Kunden gibt es nicht mehr. Bitte neu laden.");
+    const status = stepStatuses(partnerView(row))[step];
+    if (status !== "running" && status !== "done") throw new RegisterError("Ein Nachweis ist erst möglich, wenn dieser Sperrschritt läuft.");
+    await tx.registerAttachment.create({ data: {
+      partnerId, step, fileName, mimeType: text(input.mimeType || "application/octet-stream", 200), size: input.data.length,
+      data: Buffer.from(input.data), uploadedBy: actor.name,
+    } });
+    await tx.registerAudit.create({ data: { partnerId, by: actor.name, text: `Nachweis hochgeladen (${STEP_DEFS[step].label}): ${fileName}` } });
+  });
+}
+
+/** Nachweis entfernen, solange der Schritt nicht bestätigt ist. */
+async function removeAttachment(id: string, actor: { id: string; name: string }) {
+  await db.$transaction(async (tx) => {
+    const attachment = await tx.registerAttachment.findUnique({ where: { id }, select: { id: true, partnerId: true, step: true, fileName: true } });
+    if (!attachment) throw new RegisterError("Diesen Nachweis gibt es nicht mehr. Bitte neu laden.");
+    if (await tx.registerStep.findUnique({ where: { partnerId_key: { partnerId: attachment.partnerId, key: attachment.step } } })) {
+      throw new RegisterError("Der Schritt ist schon bestätigt. Der Nachweis bleibt erhalten.");
+    }
+    await tx.registerAttachment.delete({ where: { id } });
+    const label = STEP_DEFS[attachment.step as StepKey]?.label ?? attachment.step;
+    await tx.registerAudit.create({ data: { partnerId: attachment.partnerId, by: actor.name, text: `Nachweis entfernt (${label}): ${attachment.fileName}` } });
+  });
+}
+
+/** Datei eines Nachweises zum Herunterladen. */
+export async function readAttachment(id: string) {
+  if (typeof id !== "string" || !id || id.length > 100) return null;
+  return db.registerAttachment.findUnique({ where: { id }, select: { fileName: true, data: true } });
 }
 
 export type UploadedEntryInput = { name: string; country: string; ets: string; bpId?: string; erpId?: string; region?: string; reference?: string };

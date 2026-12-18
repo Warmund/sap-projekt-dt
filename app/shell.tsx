@@ -39,6 +39,7 @@ import { RegisterTasks } from "./_register/tasks";
 
 import { Settings } from "./settings";
 import "@ui5/webcomponents-icons/dist/action-settings.js";
+import "@ui5/webcomponents-icons/dist/course-book.js";
 
 import { WorkspaceLoading } from "./workspace-loading";
 import { readWorkspaceView, type WorkspaceView } from "./workspace-view";
@@ -102,6 +103,7 @@ export function Shell({ user, initialRegister, initialView, initialPartnerId }: 
       case "rg-contacts":
       case "admin-imports":
       case "admin-tags":
+      case "admin-lists":
       case "admin-cloud": return <Administration view={view} canEdit={canEdit} currentUserId={user.id} onSelect={navigate} />;
       case "rg-dashboard": return <RegisterDashboard />;
       case "rg-register": return <RegisterList />;
@@ -143,6 +145,7 @@ export function Shell({ user, initialRegister, initialView, initialPartnerId }: 
         {canEdit && <SideNavigationGroup text="Administration" expanded>
           <SideNavigationItem text={t("Neuer Datensatz")} icon="add-document" data-key="rg-new" selected={view === "rg-new"} />
           <SideNavigationItem text={t("Listenimport")} icon="compare" data-key="rg-import" selected={view === "rg-import"} />
+          <SideNavigationItem text={t("Sanktionslisten")} icon="course-book" data-key="admin-lists" selected={view === "admin-lists"} />
         </SideNavigationGroup>}
         <SideNavigationItem text={t("Einstellungen")} icon="action-settings" data-key="settings" selected={view === "settings"} />
       </SideNavigation>}>

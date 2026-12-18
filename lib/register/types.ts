@@ -16,7 +16,16 @@ export type Tenant = { lob: string; product: string; tenantId: string; ticket: s
 
 export type AuditEntry = { at: string; text: string; by: string };
 
-/** Ein Eintrag im Einstufungsverlauf: Kunde kam auf eine Liste oder die ETS-Kategorie für diese Liste hat sich geändert. */
+/** Stammdaten einer Sanktionsliste. Beim Kunden wird das Kürzel gespeichert. */
+export type SanctionList = { id: string; code: string; name: string; regulator: string; description: string };
+
+/** Nachweis zu einem Sperrschritt, z. B. Ticket oder Bestätigung der LoB zur Cloud-Sperre. Ohne Dateiinhalt. */
+export type Attachment = { id: string; step: StepKey; fileName: string; size: number; uploadedBy: string; uploadedAt: string };
+
+/**
+ * Ein Eintrag im Einstufungsverlauf: Kunde kam auf eine Liste, wurde von ihr entfernt oder die ETS-Kategorie
+ * des Kunden hat sich geändert. list ist dann die Liste, wegen der umgestuft wurde; ets ist die Kategorie des Kunden danach.
+ */
 export type Classification = {
   at: string; by: string; list: string; ets: EtsCategory; previousEts?: EtsCategory;
   /** Herkunft, z. B. „GTS (simuliert)“, „Manuell“, „Listenimport: …“, „CSV-Import“. */
@@ -25,7 +34,7 @@ export type Classification = {
   removed?: boolean;
 };
 
-/** Aktueller Stand je Sanktionsliste, abgeleitet aus dem Einstufungsverlauf. */
+/** Aktueller Stand je Sanktionsliste, abgeleitet aus dem Einstufungsverlauf. ets: Kategorie zum Zeitpunkt der letzten Änderung (nur Verlauf). */
 export type Listing = { list: string; ets: EtsCategory; since: string; changedAt: string; source: string; reference?: string };
 
 export type BlockedPartner = {
@@ -39,6 +48,7 @@ export type BlockedPartner = {
   ruItConsultancyBan?: boolean | null;
   ukraineCrisis?: boolean | null;
   version?: number;
+  /** ETS-Kategorie des Kunden, kommt aus SAP GTS. Genau eine je Kunde, unabhängig von der Zahl der Listen. */
   ets: EtsCategory;
   sanctionsList: string;
   sanctionsLists?: string[];
@@ -68,6 +78,8 @@ export type BlockedPartner = {
   audit: AuditEntry[];
   /** Einstufungsverlauf, älteste zuerst. Fehlt er, gilt ets je Eintrag in sanctionsLists. */
   classifications?: Classification[];
+  /** Hochgeladene Nachweise je Sperrschritt. */
+  attachments?: Attachment[];
 };
 
 export type CountryContact = {

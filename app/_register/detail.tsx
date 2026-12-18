@@ -1,6 +1,6 @@
 "use client";
-import { ListNameInput } from "./list-name-input";
-import { listNameProblem } from "../../lib/register/lists";
+import { listLabel } from "../../lib/register/lists";
+import { StepAttachments } from "./attachments";
 import { translateAudit, translateStepResult } from "../../lib/i18n/messages";
 import { canEditWorkspace } from "../../lib/roles";
 import { useLanguage } from "../language";
@@ -18,7 +18,6 @@ import { Input } from "@ui5/webcomponents-react/Input";
 import { Link } from "@ui5/webcomponents-react/Link";
 import { Select } from "@ui5/webcomponents-react/Select";
 import { Option } from "@ui5/webcomponents-react/Option";
-import { CheckBox } from "@ui5/webcomponents-react/CheckBox";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { Timeline } from "@ui5/webcomponents-react/Timeline";
 import { TimelineItem } from "@ui5/webcomponents-react/TimelineItem";
@@ -33,7 +32,7 @@ import "@ui5/webcomponents-icons/dist/delete.js";
 import "@ui5/webcomponents-icons/dist/nav-back.js";
 import "@ui5/webcomponents-icons/dist/add.js";
 import { ETS_INFO } from "../../lib/register/mock-data";
-import { AUTO_RESULT, restartedAfterReclassification, classificationHistory, completedAt, currentListings, etsCategories, isManualStep, RESTARTABLE_DECISIONS, SCG_STEPS, STEP_ORDER, ETS_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS, windDownActive } from "../../lib/register/workflow";
+import { AUTO_RESULT, restartedAfterReclassification, classificationHistory, completedAt, currentListings, isManualStep, needsReviewAfterReclassification, SCG_STEPS, STEP_ORDER, ETS_ORDER, progress, overallStatus, stepStatuses, STEP_DEFS, windDownActive } from "../../lib/register/workflow";
 import type { BlockedPartner, EtsCategory } from "../../lib/register/types";
 import { approvalRecipients, approvalRequestMail, completionMail, completionRecipients, detailLink, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL, type WorkspaceUser } from "../../lib/register/mail";
 import { listWorkspaceUsers } from "./actions";
@@ -68,7 +67,7 @@ export function RegisterDetail() {
       breadcrumbs={<Link accessibleRole="Button" onClick={() => open("rg-register")}>{t("Register")}</Link>}
       heading={<div className="rg-title-row"><Button icon="nav-back" design="Transparent" tooltip={t("Zurück zum Register")} accessibleName={t("Zurück zum Register")}
         onClick={() => open("rg-register")} /><Title level="H1" size="H3">{p.name}</Title><StatusBadge status={status} />{p.cloudCustomer && <StatusBadgeCloud />}</div>}
-      subheading={<Text>{t("BP")} {p.bpId} · {t(p.country)} · {etsCategories(p).join(", ")} · {currentListings(p).map((listing) => t(listing.list)).join(", ")} {t("· in GTS gesperrt am")} {p.gtsDateOnly ? date(p.gtsBlockedAt) : dateTime(p.gtsBlockedAt)}</Text>} />}>
+      subheading={<Text>{t("BP")} {p.bpId} · {t(p.country)} · {p.ets} · {currentListings(p).map((listing) => t(listing.list)).join(", ")} {t("· in GTS gesperrt am")} {p.gtsDateOnly ? date(p.gtsBlockedAt) : dateTime(p.gtsBlockedAt)}</Text>} />}>
     <TabContainer onTabSelect={({ detail }) => setTab(detail.tab.dataset.key === "master" ? "master" : "workflow")}>
       <Tab text={t("Sperrablauf")} data-key="workflow" selected={tab === "workflow"}>
         {tab === "workflow" && <div className="rg-page">
@@ -143,6 +142,7 @@ export function RegisterDetail() {
                     <StepCard title={t(step.label)} system={t(step.system)} status={st[key]}
                       result={p.completed[key]?.result ?? (st[key] === "running" ? step.runningText : !isManualStep(key) && st[key] === "done" ? AUTO_RESULT : undefined)}
                       note={step.note && st[key] !== "migrated" ? t(step.note) : undefined}
+                      extra={key === "cloud" ? <StepAttachments p={p} step="cloud" /> : undefined}
                       actions={key === "suser" && st.suser === "running" && canEditWorkspace(role) ? <>
                         <Link href={mailtoHref(embargoMail(p, currentUser, t))} title={EMBARGO_TEAM_EMAIL}>{t("E-Mail an Embargo-Team")}</Link>
                         <Button design="Positive" onClick={() => completeStep(p.id, "suser")}>{t("S-User-Sperre bestätigen")}</Button>
@@ -179,7 +179,7 @@ export function RegisterDetail() {
               <dt>{t("BP-ID (GTS)")}</dt><dd>{p.bpId}</dd>
               <dt>{t("ERP-ID")}</dt><dd>{p.erpId}</dd>
               <dt>{t("Land")}</dt><dd>{t(p.country)}</dd>
-              <dt>{t("ETS-Kategorien")}</dt><dd>{etsCategories(p).map((ets) => `${ets} (${t(ETS_INFO[ets])})`).join(", ")}</dd>
+              <dt>{t("ETS-Kategorie")}</dt><dd>{`${p.ets} (${t(ETS_INFO[p.ets])})`}</dd>
               <dt>{t("Region")}</dt><dd>{p.region || t("Nicht angegeben")}</dd>
               <dt>SPL</dt><dd>{p.spl == null ? t("Nicht angegeben") : p.spl ? t("Ja") : t("Nein")}</dd>
               <dt>RU IT Consultancy Ban</dt><dd>{p.ruItConsultancyBan == null ? t("Nicht angegeben") : p.ruItConsultancyBan ? t("Ja") : t("Nein")}</dd>
@@ -263,7 +263,7 @@ function StepRow({ nr, ...card }: { nr: string } & Parameters<typeof StepCard>[0
   return <li className="rg-step"><span className="rg-step-nr" aria-hidden="true">{nr}</span><div className="rg-step-body"><div className="rg-step-cards"><StepCard {...card} /></div></div></li>;
 }
 
-function StepCard({ title, system, status, result, note, actions }: { title: string; system: string; status: Parameters<typeof StepBadge>[0]["status"]; result?: string; note?: string; actions?: ReactNode }) {
+function StepCard({ title, system, status, result, note, actions, extra }: { title: string; system: string; status: Parameters<typeof StepBadge>[0]["status"]; result?: string; note?: string; actions?: ReactNode; extra?: ReactNode }) {
   const { t } = useLanguage();
   return <div className={`rg-step-card rg-step-${status}`}>
     <div className="rg-step-card-head"><Text className="rg-strong">{title}</Text><StepBadge status={status} /></div>
@@ -271,6 +271,7 @@ function StepCard({ title, system, status, result, note, actions }: { title: str
     {result && <Text>{translateStepResult(result, t)}</Text>}
     {note && <Text className="rg-note">{note}</Text>}
     {actions && <div className="rg-actions">{actions}</div>}
+    {extra}
   </div>;
 }
 
@@ -306,12 +307,10 @@ function ApprovalRequest({ p }: { p: BlockedPartner }) {
   </MessageStrip>;
 }
 
-const NEW_LIST = "__new__";
-
-/** Aktuelle Sanktionslisten mit eigener ETS-Kategorie je Liste. */
+/** Sanktionslisten, auf denen der Kunde steht. Die ETS-Kategorie gilt für den Kunden, nicht je Liste. */
 function ListingsSection({ p, editable }: { p: BlockedPartner; editable: boolean }) {
   const { t, date } = useLanguage();
-  const { removeListing } = useRegister();
+  const { removeListing, sanctionLists } = useRegister();
   const listings = currentListings(p);
   const canRemove = editable && listings.length > 1;
   const [removing, setRemoving] = useState<string | null>(null);
@@ -325,20 +324,20 @@ function ListingsSection({ p, editable }: { p: BlockedPartner; editable: boolean
     setSaving(false);
     if (ok) { setRemoving(null); setComment(""); }
   };
-  return <Section title={t("Sanktionslisten und ETS-Kategorien")} sub={t("Je Liste eine eigene Einstufung. Führend ist die Kategorie der jüngsten Änderung ({0}).", p.ets)}>
-    <Table accessibleName={t("Sanktionslisten und ETS-Kategorien")} overflowMode="Popin"
+  return <Section title={t("Sanktionslisten")} sub={t("ETS-Kategorie des Kunden: {0} ({1}). Sie kommt aus SAP GTS und gilt unabhängig von der Zahl der Listen.", p.ets, t(ETS_INFO[p.ets]))}>
+    <Table accessibleName={t("Sanktionslisten")} overflowMode="Popin"
       headerRow={<TableHeaderRow>
-        <TableHeaderCell importance={5} minWidth="10rem">{t("Sanktionsliste")}</TableHeaderCell>
-        <TableHeaderCell importance={4}>{t("ETS-Kategorie")}</TableHeaderCell>
+        <TableHeaderCell importance={5} minWidth="12rem">{t("Sanktionsliste")}</TableHeaderCell>
+        <TableHeaderCell importance={2}>{t("Regulator")}</TableHeaderCell>
         <TableHeaderCell importance={3}>{t("Auf der Liste seit")}</TableHeaderCell>
         <TableHeaderCell importance={1}>{t("Quelle")}</TableHeaderCell>
         <TableHeaderCell importance={1}>{t("Referenz")}</TableHeaderCell>
         {canRemove && <TableHeaderCell width="6rem">{t("Entfernen")}</TableHeaderCell>}
       </TableHeaderRow>}>
       {listings.map((listing) => <TableRow key={listing.list} rowKey={listing.list}>
-        <TableCell><Text className="rg-strong">{t(listing.list)}</Text></TableCell>
-        <TableCell><div className="rg-cell-stack"><Text>{listing.ets}</Text><Text className="rg-muted">{t(ETS_INFO[listing.ets])}</Text></div></TableCell>
-        <TableCell><Text>{date(listing.since)}{listing.changedAt !== listing.since ? ` · ${t("geändert {0}", date(listing.changedAt))}` : ""}</Text></TableCell>
+        <TableCell><Text className="rg-strong">{t(listLabel(listing.list, sanctionLists))}</Text></TableCell>
+        <TableCell><Text>{sanctionLists.find((list) => list.code === listing.list)?.regulator || "–"}</Text></TableCell>
+        <TableCell><Text>{date(listing.since)}</Text></TableCell>
         <TableCell><Text>{t(listing.source)}</Text></TableCell>
         <TableCell><Text>{listing.reference ?? "–"}</Text></TableCell>
         {canRemove && <TableCell><Button design="Transparent" icon="delete" tooltip={t("Von dieser Liste entfernen")}
@@ -352,7 +351,7 @@ function ListingsSection({ p, editable }: { p: BlockedPartner; editable: boolean
         <Button design="Transparent" disabled={saving} onClick={close}>{t("Abbrechen")}</Button>
       </div>}>
       {removing && <div className="rg-dialog-form">
-        <Text>{t("Der Kunde steht danach nicht mehr auf dieser Liste. Der Eintrag bleibt im Einstufungsverlauf und im Audit-Trail erhalten.")}</Text>
+        <Text>{t("Der Kunde steht danach nicht mehr auf dieser Liste. Die ETS-Kategorie bleibt. Der Eintrag bleibt im Einstufungsverlauf und im Audit-Trail erhalten.")}</Text>
         <div className="rg-field"><Label for="rg-remove-comment" required>{t("Begründung")}</Label>
           <Input id="rg-remove-comment" value={comment} maxlength={2000} disabled={saving}
             placeholder={t("z. B. Delisting laut Listenupdate vom …")} onInput={(event) => setComment(event.target.value)} /></div>
@@ -361,15 +360,17 @@ function ListingsSection({ p, editable }: { p: BlockedPartner; editable: boolean
   </Section>;
 }
 
-/** Issue #63: wann kam der Kunde auf welche Liste, wie hat sich die ETS-Kategorie geändert. */
+/** Issue #63: wann kam der Kunde auf welche Liste, wann und weshalb hat sich die ETS-Kategorie geändert. */
 function ClassificationHistory({ p }: { p: BlockedPartner }) {
   const { t, dateTime } = useLanguage();
+  const { sanctionLists } = useRegister();
   const history = [...classificationHistory(p)].reverse();
-  return <Section title={t("Einstufungsverlauf")} sub={t("Neueste zuerst. Jede neue Liste, jede Änderung der ETS-Kategorie und jedes Entfernen von einer Liste wird hier festgehalten.")}>
+  const label = (code: string) => t(listLabel(code, sanctionLists));
+  return <Section title={t("Einstufungsverlauf")} sub={t("Neueste zuerst. Jede neue Liste, jede Änderung der ETS-Kategorie mit der Liste als Grund und jedes Entfernen von einer Liste wird hier festgehalten.")}>
     <Timeline accessibleName={t("Einstufungsverlauf")}>
       {history.map((entry, index) => <TimelineItem key={index} icon="history"
-        titleText={entry.removed ? t("Von {0} entfernt (zuletzt {1})", t(entry.list), entry.ets)
-          : entry.previousEts ? t("{0}: {1} → {2}", t(entry.list), entry.previousEts, entry.ets) : t("Auf {0} aufgenommen ({1})", t(entry.list), entry.ets)}
+        titleText={entry.removed ? t("Von {0} entfernt", label(entry.list))
+          : entry.previousEts ? t("ETS-Kategorie {0} → {1} wegen {2}", entry.previousEts, entry.ets, label(entry.list)) : t("Auf {0} aufgenommen ({1})", label(entry.list), entry.ets)}
         subtitleText={`${dateTime(entry.at)} · ${t(entry.by)} · ${t(entry.source)}`}>
         {entry.comment && <Text>{entry.comment}</Text>}
       </TimelineItem>)}
@@ -377,67 +378,60 @@ function ClassificationHistory({ p }: { p: BlockedPartner }) {
   </Section>;
 }
 
-/** Kunde kommt auf eine weitere Liste oder die ETS-Kategorie einer Liste ändert sich. Ohne Vier-Augen-Freigabe. */
+/**
+ * ETS-Kategorie des Kunden ändern (mit der Liste als Grund) oder eine weitere Liste ergänzen.
+ * Laut SAP geht jede Umstufung erneut durch die Vier-Augen-Freigabe, wenn der Fall nicht schon gesperrt wird.
+ */
 function ReclassifyForm({ p }: { p: BlockedPartner }) {
   const { t } = useLanguage();
-  const { reclassify } = useRegister();
-  const listings = currentListings(p);
-  const [choice, setChoice] = useState(listings.length ? listings[0].list : NEW_LIST);
-  const [newList, setNewList] = useState("");
-  const known = listings.find((listing) => listing.list === choice);
-  const [ets, setEts] = useState<EtsCategory>(known?.ets ?? p.ets);
+  const { reclassify, sanctionLists } = useRegister();
+  const assigned = currentListings(p).map((listing) => listing.list);
+  const [list, setList] = useState("");
+  const [ets, setEts] = useState<EtsCategory>(p.ets);
   const [comment, setComment] = useState("");
-  const [startBlocking, setStartBlocking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const list = choice === NEW_LIST ? newList.trim() : choice;
-  const changed = !!list && (!known || known.ets !== ets) && (!!known || !listNameProblem(list));
-  const restartable = RESTARTABLE_DECISIONS.includes(p.decision);
+  const isNew = !!list && !assigned.includes(list);
+  const etsChanged = ets !== p.ets;
+  const changed = !!list && (isNew || etsChanged);
+  const reviewAgain = etsChanged && needsReviewAfterReclassification(p);
+  const others = sanctionLists.filter((candidate) => !assigned.includes(candidate.code));
   const save = async () => {
     if (!changed || saving) return;
     setSaving(true);
-    try { await reclassify(p.id, list, ets, comment.trim(), restartable && startBlocking); }
+    try { await reclassify(p.id, list, ets, comment.trim()); }
     finally { setSaving(false); }
   };
-  return <Section title={t("Einstufung ändern oder Liste ergänzen")} sub={t("Ohne Vier-Augen-Freigabe. Die Änderung steht im Einstufungsverlauf und im Audit-Trail.")}>
+  return <Section title={t("Einstufung ändern oder Liste ergänzen")} sub={t("Die ETS-Kategorie kommt aus SAP GTS und gilt für den ganzen Kunden. Die Liste nennt den Grund. Jede Änderung steht im Einstufungsverlauf und im Audit-Trail.")}>
     <div className="rg-reclassify">
       <div className="rg-field">
-        <Label for="rg-reclassify-list">{t("Sanktionsliste")}</Label>
-        <Select id="rg-reclassify-list" accessibleName={t("Sanktionsliste")} disabled={saving} value={choice}
-          onChange={(event) => {
-            const value = event.target.value;
-            setChoice(value);
-            setEts(listings.find((listing) => listing.list === value)?.ets ?? p.ets);
-          }}>
-          {listings.map((listing) => <Option key={listing.list} value={listing.list}>{t("{0} (aktuell {1})", t(listing.list), listing.ets)}</Option>)}
-          <Option value={NEW_LIST}>{t("Neue Liste ergänzen …")}</Option>
-        </Select>
-      </div>
-      {choice === NEW_LIST && <div className="rg-field">
-        <Label for="rg-reclassify-new" required>{t("Name der neuen Liste")}</Label>
-        <ListNameInput id="rg-reclassify-new" value={newList} disabled={saving} accessibleName={t("Name der neuen Liste")}
-          placeholder={t("Liste wählen oder eintippen")} onChange={setNewList} />
-      </div>}
-      <div className="rg-field">
-        <Label for="rg-reclassify-ets">{t("ETS-Kategorie für diese Liste")}</Label>
+        <Label for="rg-reclassify-ets">{t("ETS-Kategorie des Kunden")}</Label>
         <Select id="rg-reclassify-ets" accessibleName={t("ETS-Kategorie")} disabled={saving} value={ets}
           onChange={(event) => { const value = ETS_ORDER.find((v) => v === event.target.value); if (value) setEts(value); }}>
           {ETS_ORDER.map((value) => <Option key={value} value={value}>
-            {value === known?.ets ? t("{0} (aktuell)", value) : `${value} (${t(ETS_INFO[value])})`}
+            {value === p.ets ? t("{0} (aktuell)", value) : `${value} (${t(ETS_INFO[value])})`}
           </Option>)}
         </Select>
+      </div>
+      <div className="rg-field">
+        <Label for="rg-reclassify-list" required>{t(etsChanged ? "Wegen Sanktionsliste" : "Sanktionsliste ergänzen")}</Label>
+        <Select id="rg-reclassify-list" accessibleName={t("Sanktionsliste")} disabled={saving} value={list}
+          onChange={(event) => setList(event.target.value)}>
+          <Option value="">{t("Liste auswählen …")}</Option>
+          {assigned.map((code) => <Option key={`a-${code}`} value={code} additionalText={t("zugeordnet")}>{t(listLabel(code, sanctionLists))}</Option>)}
+          {others.map((candidate) => <Option key={candidate.id} value={candidate.code} additionalText={candidate.regulator}>{listLabel(candidate.code, sanctionLists)}</Option>)}
+        </Select>
+        <Text className="rg-muted">{t(isNew && !etsChanged ? "Die Liste wird ergänzt, die ETS-Kategorie bleibt." : "Fehlt eine Liste, lege sie unter Administration → Sanktionslisten an.")}</Text>
       </div>
       <div className="rg-field">
         <Label for="rg-reclassify-comment">{t("Kommentar")}</Label>
         <Input id="rg-reclassify-comment" value={comment} maxlength={2000} disabled={saving}
           placeholder={t("z. B. Umstufung laut Listenupdate vom …")} onInput={(event) => setComment(event.target.value)} />
       </div>
-      {restartable && <div className="rg-field">
-        <CheckBox id="rg-reclassify-start" text={t("Kunde muss jetzt gesperrt werden: Sperrschritte direkt starten")} checked={startBlocking} disabled={saving}
-          onChange={(event) => setStartBlocking(event.target.checked)} />
-        <Text className="rg-muted">{t("Bisher „{0}“. Die Sperrschritte starten ohne erneute Vier-Augen-Freigabe, die frühere Entscheidung bleibt im Audit-Trail.", t(p.decision === "declined" ? "Abgelehnt" : "Sanktioniert ohne Sperre"))}</Text>
-      </div>}
+      {reviewAgain && <MessageStrip hideCloseButton design="Critical">
+        {t("Bisher „{0}“. Nach der Umstufung geht der Fall erneut zur Vier-Augen-Freigabe.", t(p.decision === "declined" ? "Abgelehnt" : "Sanktioniert ohne Sperre"))}
+      </MessageStrip>}
       <div className="rg-actions">
-        <Button design="Emphasized" disabled={!changed || saving} onClick={save}>{t(startBlocking && restartable ? "Speichern und Sperrschritte starten" : "Einstufung speichern")}</Button>
+        <Button design="Emphasized" disabled={!changed || saving} onClick={save}>{t(reviewAgain ? "Umstufen, zur Freigabe" : etsChanged ? "Umstufung speichern" : "Liste ergänzen")}</Button>
       </div>
     </div>
   </Section>;

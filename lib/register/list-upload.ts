@@ -89,7 +89,7 @@ export function csvRows(bytes: Uint8Array) {
 
 export function validListName(name: string) {
   const value = name.trim();
-  if (!value) return "Gib der Liste einen Namen.";
+  if (!value) return "Wähle die Sanktionsliste aus den Stammdaten.";
   if (value.length > 200) return "Der Listenname darf höchstens 200 Zeichen haben.";
   if (value === CSV_LIST_PLACEHOLDER) return "Dieser Name ist für importierte Bestandsdaten reserviert.";
   return listNameProblem(value);

@@ -1,8 +1,8 @@
 // Weitere Sanktionslisten für den Listenimport. Alle Einträge sind frei erfunden (Demo).
 // In echt liefert das Screening in SAP GTS die Zuordnung zur Business Partner ID; die Demo-Liste
 // enthält sie deshalb schon (simulierter Abgleich).
-import type { BlockedPartner, EtsCategory } from "./types";
-import { classify, CSV_LIST_PLACEHOLDER, currentListings, RESTARTABLE_DECISIONS, type ClassifyInput } from "./workflow";
+import type { BlockedPartner, EtsCategory, SanctionList } from "./types";
+import { classify, CSV_LIST_PLACEHOLDER, currentListings, needsReviewAfterReclassification, type ClassifyInput } from "./workflow";
 
 export type ExternalListEntry = {
   name: string; country: string; ets: EtsCategory;
@@ -60,10 +60,10 @@ export type ImportPlanItem = {
   entry: ExternalListEntry;
   action: ImportAction;
   partner?: BlockedPartner;
-  /** ETS-Kategorie dieser Liste vor dem Import (nur bei changeEts). */
+  /** ETS-Kategorie des Kunden vor dem Import, wenn die Liste eine andere nennt. */
   previousEts?: EtsCategory;
-  /** Kunde ist „Sanktioniert ohne Sperre“ oder abgelehnt: Sperrschritte können direkt starten. */
-  canStartBlocking: boolean;
+  /** Die Umstufung schickt den Fall erneut zur Vier-Augen-Freigabe („Sanktioniert ohne Sperre“ oder „Abgelehnt“). */
+  reviewAgain: boolean;
   /** Grund, wenn der Eintrag nicht übernommen wird. */
   reason?: string;
 };
@@ -77,29 +77,25 @@ export function planListImport(list: ExternalList, partners: BlockedPartner[]): 
     const partner = (entry.bpId ? byBp.get(entry.bpId) : undefined) ?? byName.get(normalizeName(entry.name));
     // Ohne BP-ID lässt sich kein neuer Registereintrag anlegen; in echt käme sie aus dem Screening in GTS.
     if (!partner) return entry.bpId
-      ? { entry, action: "new", canStartBlocking: false }
-      : { entry, action: "skipped", canStartBlocking: false, reason: "Kein Kunde im Register gefunden und keine BP-ID angegeben" };
-    if (used.has(partner.id)) return { entry, action: "skipped", partner, canStartBlocking: false, reason: "Derselbe Kunde steht schon weiter oben in der Liste" };
+      ? { entry, action: "new", reviewAgain: false }
+      : { entry, action: "skipped", reviewAgain: false, reason: "Kein Kunde im Register gefunden und keine BP-ID angegeben" };
+    if (used.has(partner.id)) return { entry, action: "skipped", partner, reviewAgain: false, reason: "Derselbe Kunde steht schon weiter oben in der Liste" };
     used.add(partner.id);
-    const known = currentListings(partner).find((listing) => listing.list === list.name);
-    const action: ImportAction = !known ? "addList" : known.ets === entry.ets ? "unchanged" : "changeEts";
+    const known = currentListings(partner).some((listing) => listing.list === list.name);
+    const etsChanged = entry.ets !== partner.ets;
+    const action: ImportAction = !known ? "addList" : etsChanged ? "changeEts" : "unchanged";
     return {
-      entry, action, partner, previousEts: action === "changeEts" ? known?.ets : undefined,
-      canStartBlocking: action !== "unchanged" && RESTARTABLE_DECISIONS.includes(partner.decision),
+      entry, action, partner, previousEts: etsChanged ? partner.ets : undefined,
+      reviewAgain: etsChanged && needsReviewAfterReclassification(partner),
     };
   });
 }
 
 /** Einstufung für einen bekannten Kunden aus dem Listenimport. */
-export function classifyFromList(p: BlockedPartner, list: ExternalList, entry: ExternalListEntry, by: string, startBlocking: boolean, now = new Date()) {
-  const input: ClassifyInput = { list: list.name, ets: entry.ets, by, source: listSource(list), reference: entry.reference, startBlocking };
+export function classifyFromList(p: BlockedPartner, list: ExternalList, entry: ExternalListEntry, by: string, now = new Date()) {
+  const input: ClassifyInput = { list: list.name, ets: entry.ets, by, source: listSource(list), reference: entry.reference };
   return classify(p, input, now);
 }
-
-/** Gängige Sanktionslisten als Vorschlag, damit Listennamen einheitlich bleiben. Freitext bleibt möglich. */
-export const KNOWN_SANCTIONS_LISTS: readonly string[] = [
-  "EU-Sanktionsliste", "US-SDN-Liste", "UK-Sanktionsliste", "UN-Sanktionsliste", "Schweizer Sanktionsliste (SECO)",
-];
 
 /** „ETS 4“ o. Ä. ist eine Kategorie, kein Listenname. */
 export function looksLikeEtsCategory(name: string) {
@@ -111,11 +107,36 @@ export function listNameProblem(name: string) {
   return looksLikeEtsCategory(name) ? "Das ist eine ETS-Kategorie, kein Name einer Sanktionsliste. Wähle die Liste, z. B. EU-Sanktionsliste, und die Kategorie getrennt." : undefined;
 }
 
-/** Vorschläge: bekannte Listen plus alle Listen, die im Register schon vorkommen. */
-export function listSuggestions(partners: BlockedPartner[]) {
-  const used = partners.flatMap((p) => currentListings(p).map((listing) => listing.list));
-  return [...new Set([...KNOWN_SANCTIONS_LISTS, ...used])]
-    .filter((name) => name !== CSV_LIST_PLACEHOLDER && !looksLikeEtsCategory(name))
-    .sort((a, b) => a.localeCompare(b, "de"));
+/**
+ * Sanktionslisten, die SAP im Termin am 18.12.2026 als Beispiele genannt hat. Die Migration legt sie an;
+ * insgesamt gibt es bei SAP gut 80 Listen, die Export Control unter Administration → Sanktionslisten pflegt.
+ */
+export const SAP_EXAMPLE_LISTS: readonly Omit<SanctionList, "id">[] = [
+  { code: "ACL", name: "Australia Consolidated List", regulator: "Australien", description: "" },
+  { code: "CMIC", name: "Chinese Military Industrial Complex", regulator: "US", description: "" },
+  { code: "CTL", name: "Canada List", regulator: "Kanada", description: "" },
+  { code: "ERL", name: "End-User Requiring License", regulator: "US", description: "Kürzel im Termin als „ERL“ bzw. „RRL“ verstanden, mit SAP bestätigen." },
+  { code: "EORU", name: "Executive Order Russia", regulator: "US", description: "" },
+  { code: "EUS", name: "European Union Sanctions List", regulator: "EU", description: "" },
+];
+
+/** Kürzel prüfen und vereinheitlichen. Fehlertext oder bereinigte Stammdaten. */
+export function normalizeSanctionList(input: { code?: unknown; name?: unknown; regulator?: unknown; description?: unknown }):
+  { error: string } | { value: Omit<SanctionList, "id"> } {
+  const field = (value: unknown, max: number) => typeof value === "string" && value.length <= max ? value.trim() : null;
+  const code = field(input.code, 100), name = field(input.name, 300), regulator = field(input.regulator, 200), description = field(input.description, 2000);
+  if (code === null || name === null || regulator === null || description === null) return { error: "Ungültige Angaben zur Sanktionsliste." };
+  if (!code) return { error: "Gib das Kürzel der Liste an, z. B. CMIC." };
+  if (code === CSV_LIST_PLACEHOLDER) return { error: "Dieser Name ist für importierte Bestandsdaten reserviert." };
+  const problem = listNameProblem(code);
+  if (problem) return { error: problem };
+  if (!name) return { error: "Gib die Bezeichnung der Liste an." };
+  if (!regulator) return { error: "Gib den Regulator an, z. B. US oder EU." };
+  return { value: { code, name, regulator, description } };
 }
 
+/** Anzeige einer Liste: „Kürzel – Bezeichnung“, falls die Bezeichnung mehr sagt als das Kürzel. */
+export function listLabel(code: string, lists: readonly SanctionList[]) {
+  const known = lists.find((list) => list.code === code);
+  return known && known.name && known.name !== code ? `${code} – ${known.name}` : code;
+}

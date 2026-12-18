@@ -3,10 +3,10 @@ import { useLanguage } from "../language";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import type { WorkspaceRole } from "../../lib/roles";
-import { loadRegister, mutateRegister } from "./actions";
+import { loadRegister, mutateRegister, uploadAttachment as uploadAttachmentAction } from "./actions";
 import type { RegisterFilter } from "../../lib/register/dashboard";
 import type { RegisterCommand, RegisterData, UploadedEntryInput } from "../../lib/register/repository";
-import type { BlockedPartner, CountryContact, EtsCategory, StepKey, Tenant } from "../../lib/register/types";
+import type { BlockedPartner, CountryContact, EtsCategory, SanctionList, StepKey, Tenant } from "../../lib/register/types";
 import type { ReviewDecision } from "../../lib/register/workflow";
 import "./register.css";
 
@@ -14,6 +14,7 @@ export type RegisterView = "rg-dashboard" | "rg-register" | "rg-new" | "rg-detai
 type RegisterState = {
   partners: BlockedPartner[];
   tags: { id: string; name: string }[];
+  sanctionLists: SanctionList[];
   contacts: CountryContact[];
   registerFilter: RegisterFilter;
   setRegisterFilter: (filter: RegisterFilter) => void;
@@ -24,9 +25,13 @@ type RegisterState = {
   open: (view: RegisterView, partnerId?: string) => void;
   decide: (id: string, decision: ReviewDecision, comment: string) => Promise<boolean>;
   migrate: (id: string, comment: string) => Promise<boolean>;
-  reclassify: (id: string, list: string, ets: EtsCategory, comment: string, startBlocking: boolean) => Promise<boolean>;
-  importList: (listId: string, startBlockingBpIds: string[]) => Promise<boolean>;
-  importUploadedList: (name: string, fileName: string, entries: UploadedEntryInput[], startBlockingBpIds: string[]) => Promise<boolean>;
+  reclassify: (id: string, list: string, ets: EtsCategory, comment: string) => Promise<boolean>;
+  importList: (listId: string) => Promise<boolean>;
+  importUploadedList: (name: string, fileName: string, entries: UploadedEntryInput[]) => Promise<boolean>;
+  saveSanctionList: (list: Omit<SanctionList, "id"> & { id?: string }) => Promise<boolean>;
+  deleteSanctionList: (id: string) => Promise<boolean>;
+  uploadAttachment: (partnerId: string, step: StepKey, file: File) => Promise<boolean>;
+  removeAttachment: (attachmentId: string) => Promise<boolean>;
   completeStep: (id: string, step: StepKey, result?: string) => Promise<boolean>;
   addTenant: (id: string, tenant: Tenant) => Promise<boolean>;
   removeListing: (id: string, list: string, comment: string) => Promise<boolean>;
@@ -65,12 +70,13 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
       if (request === loadVersion.current) setError("Laden fehlgeschlagen. Bitte erneut anmelden oder später versuchen.");
     }
   }, []);
-  const run = async (command: RegisterCommand) => {
+  const run = (command: RegisterCommand) => runAction(() => mutateRegister(command));
+  const runAction = async (action: () => Promise<{ data?: RegisterData; error?: string }>) => {
     if (busy.current) return null;
     loadVersion.current++;
     busy.current = true; setSaving(true); setError("");
     try {
-      const result = await mutateRegister(command);
+      const result = await action();
       if (!result.data) throw new Error(result.error);
       setData(result.data);
       return result.data;
@@ -84,9 +90,17 @@ export function RegisterProvider({ children, currentUser, role, onNavigate, init
     open: (view, id) => { if (id) setSelectedId(id); onNavigate(view, id); },
     decide: async (id, decision, comment) => !!await run({ kind: "decide", id, version: version(id), decision, comment }),
     migrate: async (id, comment) => !!await run({ kind: "migrate", id, version: version(id), comment }),
-    reclassify: async (id, list, ets, comment, startBlocking) => !!await run({ kind: "reclassify", id, version: version(id), list, ets, comment, startBlocking }),
-    importList: async (listId, startBlockingBpIds) => !!await run({ kind: "importList", listId, startBlockingBpIds }),
-    importUploadedList: async (name, fileName, entries, startBlockingBpIds) => !!await run({ kind: "importUploadedList", name, fileName, entries, startBlockingBpIds }),
+    reclassify: async (id, list, ets, comment) => !!await run({ kind: "reclassify", id, version: version(id), list, ets, comment }),
+    importList: async (listId) => !!await run({ kind: "importList", listId }),
+    importUploadedList: async (name, fileName, entries) => !!await run({ kind: "importUploadedList", name, fileName, entries }),
+    saveSanctionList: async (list) => !!await run({ kind: "saveSanctionList", ...list }),
+    deleteSanctionList: async (id) => !!await run({ kind: "deleteSanctionList", id }),
+    uploadAttachment: async (partnerId, step, file) => {
+      const form = new FormData();
+      form.set("partnerId", partnerId); form.set("step", step); form.set("file", file);
+      return !!await runAction(() => uploadAttachmentAction(form));
+    },
+    removeAttachment: async (attachmentId) => !!await run({ kind: "removeAttachment", attachmentId }),
     completeStep: async (id, step, result) => !!await run({ kind: "complete", id, version: version(id), step, result }),
     removeListing: async (id, list, comment) => !!await run({ kind: "removeListing", id, version: version(id), list, comment }),
     addTenant: async (id, tenant) => !!await run({ kind: "addTenant", id, version: version(id), tenant }),

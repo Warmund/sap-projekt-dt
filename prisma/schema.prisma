@@ -154,6 +154,7 @@ model RegisterPartner {
   steps               RegisterStep[]
   audit               RegisterAudit[]
   classifications     RegisterClassification[]
+  attachments         RegisterAttachment[]
 
   @@index([country])
   @@index([ets, gtsBlockedAt])
@@ -211,6 +212,34 @@ model RegisterClassification {
   comment     String?
 
   @@index([partnerId, at])
+}
+
+/// Stammdaten der Sanktionslisten (bei SAP gut 80, selten Änderungen). Beim Kunden steht das Kürzel (code)
+/// in sanctionsLists und RegisterClassification.list; das Kürzel lässt sich nur ändern, solange kein Kunde die Liste hat.
+model RegisterSanctionList {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String   @default("")
+  regulator   String   @default("")
+  description String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Nachweis zu einem Sperrschritt, z. B. Ticket oder Bestätigung der LoB zur Cloud-Sperre.
+model RegisterAttachment {
+  id         String          @id @default(cuid())
+  partnerId  String
+  partner    RegisterPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  step       RegisterStepKey
+  fileName   String
+  mimeType   String          @default("application/octet-stream")
+  size       Int
+  data       Bytes
+  uploadedBy String
+  uploadedAt DateTime        @default(now())
+
+  @@index([partnerId, step])
 }
 
 model RegisterContact {

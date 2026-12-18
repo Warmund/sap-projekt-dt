@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
 import { approvalRecipients, completionMail, completionRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
-import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, RESTART_TEXT, stepStatuses } from "./workflow";
-import { EXTERNAL_LISTS, classifyFromList, listNameProblem, listSuggestions, looksLikeEtsCategory, planListImport } from "./lists";
+import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, REVIEW_AGAIN_TEXT, stepStatuses } from "./workflow";
+import { EXTERNAL_LISTS, classifyFromList, listLabel, listNameProblem, looksLikeEtsCategory, normalizeSanctionList, planListImport, SAP_EXAMPLE_LISTS } from "./lists";
 import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
 
@@ -65,70 +65,78 @@ test("wind-down cases can be approved immediately and enter the team queue on th
   assert.equal(completeStep(approved, "irdp", "Team", undefined, start).completed.irdp?.by, "Team");
 });
 
-test("each sanctions list keeps its own ETS category and the history shows every change", () => {
+test("one ETS category per customer; lists record why, and the history shows every change", () => {
   const blocked = decide(base, "approved", "Reviewer", "", now);
-  assert.deepEqual(currentListings(blocked).map(({ list, ets }) => ({ list, ets })), [{ list: "EU-Sanktionsliste", ets: "ETS3" }]);
-  const added = classify(blocked, { list: " US-SDN-Liste ", ets: "ETS4", by: "EC", source: "Manuell", comment: "Listenupdate" }, now);
-  assert.equal(added.ets, "ETS4");
+  assert.deepEqual(currentListings(blocked).map(({ list }) => list), ["EU-Sanktionsliste"]);
+  // Adding a list does not change the customer's category.
+  const added = classify(blocked, { list: " US-SDN-Liste ", ets: "ETS3", by: "EC", source: "Manuell", comment: "Listenupdate" }, now);
+  assert.equal(added.ets, "ETS3");
   assert.deepEqual(added.sanctionsLists, ["EU-Sanktionsliste", "US-SDN-Liste"]);
-  assert.deepEqual(etsCategories(added), ["ETS3", "ETS4"]);
+  assert.deepEqual(etsCategories(added), ["ETS3"]);
   assert.equal(added.decision, "approved");
   assert.deepEqual(added.completed, blocked.completed);
-  assert.equal(added.audit.at(-1)!.text, "Sanktionsliste ergänzt: US-SDN-Liste (ETS4) (Manuell, Listenupdate)");
-  // Derived starting point plus the new entry.
-  assert.deepEqual(classificationHistory(added).map(({ list, ets, previousEts }) => [list, ets, previousEts]), [["EU-Sanktionsliste", "ETS3", undefined], ["US-SDN-Liste", "ETS4", undefined]]);
-  assert.equal(classify(added, { list: "US-SDN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now), added);
+  assert.equal(added.audit.at(-1)!.text, "Sanktionsliste ergänzt: US-SDN-Liste (Manuell, Listenupdate)");
+  assert.deepEqual(classificationHistory(added).map(({ list, ets, previousEts }) => [list, ets, previousEts]), [["EU-Sanktionsliste", "ETS3", undefined], ["US-SDN-Liste", "ETS3", undefined]]);
+  // Same list, same category: nothing to do.
+  assert.equal(classify(added, { list: "US-SDN-Liste", ets: "ETS3", by: "EC", source: "Manuell" }, now), added);
+  // Reclassification because of a list: one category for the whole customer.
   const later = new Date("2026-12-12T10:00:00.000Z");
   const changed = classify(added, { list: "EU-Sanktionsliste", ets: "ETS5", by: "EC", source: "Manuell" }, later);
   assert.equal(changed.ets, "ETS5");
-  assert.deepEqual(etsCategories(changed), ["ETS4", "ETS5"]);
-  assert.equal(changed.audit.at(-1)!.text, "Einstufung geändert: EU-Sanktionsliste: ETS3 → ETS5 (Manuell)");
+  assert.deepEqual(etsCategories(changed), ["ETS5"]);
+  assert.equal(changed.audit.at(-1)!.text, "Einstufung geändert: ETS ETS3 → ETS5 wegen EU-Sanktionsliste (Manuell)");
+  assert.equal(changed.decision, "approved", "a running block stays; the change is only recorded");
+  assert.equal(classificationHistory(changed).at(-1)!.previousEts, "ETS3");
   const eu = currentListings(changed).find((listing) => listing.list === "EU-Sanktionsliste")!;
   assert.equal(eu.since, base.gtsBlockedAt);
-  assert.equal(eu.changedAt, later.toISOString());
-  assert.equal(classificationHistory(changed).at(-1)!.previousEts, "ETS3");
+  // New list and new category in one step.
+  const both = classify(changed, { list: "UN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, later);
+  assert.equal(both.audit.at(-1)!.text, "Sanktionsliste ergänzt: UN-Liste, ETS ETS5 → ETS4 (Manuell)");
   const csv = { ...base, sanctionsList: CSV_LIST_PLACEHOLDER, sanctionsLists: [CSV_LIST_PLACEHOLDER] };
   assert.deepEqual(classify(csv, { list: "UN-Liste", ets: "ETS3", by: "EC", source: "Manuell" }, now).sanctionsLists, ["UN-Liste"]);
   assert.deepEqual(classify(csv, { list: CSV_LIST_PLACEHOLDER, ets: "ETS4", by: "EC", source: "Manuell" }, now).sanctionsLists, [CSV_LIST_PLACEHOLDER]);
 });
 
-test("a customer can be removed from a list; the history keeps the entry and at least one list remains", () => {
+test("a customer can be removed from a list; the category stays and at least one list remains", () => {
   const blocked = decide(base, "approved", "Reviewer", "", now);
   const added = classify(blocked, { list: "US-SDN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now);
   const later = new Date("2026-12-13T10:00:00.000Z");
   const removed = removeListing(added, { list: "US-SDN-Liste", by: "EC", comment: "Delisting", source: "Manuell" }, later);
   assert.deepEqual(removed.sanctionsLists, ["EU-Sanktionsliste"]);
-  assert.equal(removed.ets, "ETS3");
-  assert.deepEqual(etsCategories(removed), ["ETS3"]);
+  assert.equal(removed.ets, "ETS4", "delisting does not reclassify");
   assert.deepEqual(removed.completed, added.completed);
   assert.equal(removed.decision, "approved");
   const entry = classificationHistory(removed).at(-1)!;
   assert.equal(entry.removed, true); assert.equal(entry.ets, "ETS4"); assert.equal(entry.comment, "Delisting");
-  assert.equal(removed.audit.at(-1)!.text, "Von Sanktionsliste entfernt: US-SDN-Liste (ETS4) (Delisting)");
-  // The last remaining list and unknown lists cannot be removed.
+  assert.equal(removed.audit.at(-1)!.text, "Von Sanktionsliste entfernt: US-SDN-Liste (Delisting)");
   assert.equal(removeListing(removed, { list: "EU-Sanktionsliste", by: "EC", comment: "x", source: "Manuell" }, later), removed);
   assert.equal(removeListing(removed, { list: "UN-Liste", by: "EC", comment: "x", source: "Manuell" }, later), removed);
-  // Back on the list later: counts as a new listing with a new start date.
-  const again = classify(removed, { list: "US-SDN-Liste", ets: "ETS2", by: "EC", source: "Manuell" }, new Date("2026-12-14T10:00:00.000Z"));
+  const again = classify(removed, { list: "US-SDN-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, new Date("2026-12-14T10:00:00.000Z"));
   const us = currentListings(again).find((listing) => listing.list === "US-SDN-Liste")!;
   assert.equal(us.since, "2026-12-14T10:00:00.000Z"); assert.equal(classificationHistory(again).at(-1)!.previousEts, undefined);
 });
 
-test("reclassification can start the blocking steps directly for sanctioned-without-block cases (#62)", () => {
+test("a reclassification sends sanctioned-without-block and declined cases back to the four-eyes review", () => {
   const noBlock = decide(base, "sanctionedNoBlock", "Reviewer", "nur Auflagen", now);
-  const plain = classify(noBlock, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now);
-  assert.equal(plain.decision, "sanctionedNoBlock");
-  const restarted = classify(noBlock, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now);
-  assert.equal(restarted.decision, "approved");
-  assert.equal(overallStatus(restarted, now), "Sperrschritte laufen");
-  assert.equal(stepStatuses(restarted, now).suser, "running");
-  assert.equal(restarted.completed.ticketsShn?.by, "System");
-  assert.ok(restarted.audit.some((entry) => entry.text.startsWith("Bestätigt als sanktioniert ohne Sperre")));
-  assert.ok(restarted.audit.some((entry) => entry.text === `${RESTART_TEXT}: UK-Liste (ETS4)`));
-  // Approved and pending cases are not restarted.
-  const approved = decide(base, "approved", "Reviewer", "", now);
-  assert.equal(classify(approved, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now).decision, "approved");
-  assert.equal(classify(base, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell", startBlocking: true }, now).decision, "pending");
+  // Only adding a list is no reclassification.
+  const listOnly = classify(noBlock, { list: "UK-Liste", ets: "ETS3", by: "EC", source: "Manuell" }, now);
+  assert.equal(listOnly.decision, "sanctionedNoBlock");
+  const reclassified = classify(noBlock, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now);
+  assert.equal(reclassified.decision, "pending");
+  assert.equal(reclassified.decidedBy, undefined);
+  assert.equal(reclassified.decisionComment, undefined);
+  assert.equal(overallStatus(reclassified, now), "Zur Freigabe");
+  assert.equal(stepStatuses(reclassified, now).suser, "pendingApproval");
+  assert.ok(reclassified.audit.some((entry) => entry.text.startsWith("Bestätigt als sanktioniert ohne Sperre")), "earlier decision stays in the audit trail");
+  assert.equal(reclassified.audit.at(-1)!.text, `${REVIEW_AGAIN_TEXT}, bisher „Sanktioniert ohne Sperre“: ETS ETS3 → ETS4 wegen UK-Liste`);
+  // The new review then starts the blocking steps as usual.
+  const approved = decide(reclassified, "approved", "Reviewer 2", "", now);
+  assert.equal(overallStatus(approved, now), "Sperrschritte laufen");
+  const declined = decide(base, "declined", "Reviewer", "kein Treffer", now);
+  assert.equal(classify(declined, { list: "EU-Sanktionsliste", ets: "ETS5", by: "EC", source: "Manuell" }, now).decision, "pending");
+  // Pending and approved cases keep their state.
+  assert.equal(classify(base, { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now).decision, "pending");
+  assert.equal(classify(decide(base, "approved", "R", "", now), { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now).decision, "approved");
 });
 
 test("the last completed step closes the block and records it (BL-034)", () => {
@@ -149,25 +157,27 @@ test("the last completed step closes the block and records it (BL-034)", () => {
   assert.ok(mail.body.includes("alle Sperrschritte sind erledigt"));
 });
 
-test("list import plan matches by BP ID or name and offers a restart only for sanctioned-without-block cases", () => {
+test("list import plan matches by BP ID or name and flags a new review for reclassified sanctioned-without-block cases", () => {
   const list = EXTERNAL_LISTS[0];
   const [first, second] = list.entries;
   const known = { ...base, id: "k1", bpId: first.bpId!, decision: "approved" as const };
   const noBlock = decide({ ...base, id: "k2", bpId: "other-id", name: second.name.toUpperCase().replace(",", "") }, "sanctionedNoBlock", "Reviewer", "x", now);
   const plan = planListImport(list, [known, noBlock]);
   assert.equal(plan[0].action, "addList");
-  assert.equal(plan[0].canStartBlocking, false);
+  assert.equal(plan[0].previousEts, "ETS3");
+  assert.equal(plan[0].reviewAgain, false, "approved cases are already blocked");
   assert.equal(plan[1].action, "addList");
   assert.equal(plan[1].partner?.id, "k2");
-  assert.equal(plan[1].canStartBlocking, true);
+  assert.equal(plan[1].reviewAgain, true);
   assert.ok(plan.slice(2).every((item) => item.action === "new"));
-  const imported = classifyFromList(known, list, first, "EC", false, now);
+  const imported = classifyFromList(known, list, first, "EC", now);
+  assert.equal(imported.ets, first.ets);
   assert.equal(imported.classifications!.at(-1)!.reference, first.reference);
   assert.equal(planListImport(list, [imported])[0].action, "unchanged");
-  const changed = { ...imported, classifications: imported.classifications!.map((entry) => entry.list === list.name ? { ...entry, ets: "ETS3" as const } : entry) };
-  const again = planListImport(list, [changed])[0];
+  const again = planListImport(list, [{ ...imported, ets: "ETS3" }])[0];
   assert.equal(again.action, "changeEts");
   assert.equal(again.previousEts, "ETS3");
+  assert.equal(classifyFromList(noBlock, list, second, "EC", now).decision, "pending");
 });
 
 test("mail drafts: approval goes to other Export Control users, S-User mail to the embargo team", () => {
@@ -184,15 +194,20 @@ test("mail drafts: approval goes to other Export Control users, S-User mail to t
   assert.ok(decodeURIComponent(href).includes(`BP ${base.bpId}`));
 });
 
-test("list names: known lists are suggested, ETS categories are rejected as list names", () => {
+test("sanction list master data: code, name and regulator are required, ETS categories are no list names", () => {
   for (const name of ["ETS 4", "ets4", " ETS-8 "]) assert.equal(looksLikeEtsCategory(name), true);
   for (const name of ["EU-Sanktionsliste", "ETS-Liste Dezember", "UN 2026"]) assert.equal(looksLikeEtsCategory(name), false);
   assert.ok(listNameProblem("ETS 8"));
   assert.equal(listNameProblem("US-SDN-Liste"), undefined);
-  const withOddList = classify(decide(base, "approved", "Reviewer", "", now), { list: "ETS 4", ets: "ETS4", by: "EC", source: "Manuell" }, now);
-  const suggestions = listSuggestions([withOddList, { ...base, sanctionsList: CSV_LIST_PLACEHOLDER, sanctionsLists: [CSV_LIST_PLACEHOLDER] }]);
-  assert.ok(suggestions.includes("EU-Sanktionsliste") && suggestions.includes("UK-Sanktionsliste"));
-  assert.ok(!suggestions.includes("ETS 4") && !suggestions.includes(CSV_LIST_PLACEHOLDER));
-  assert.equal(new Set(suggestions).size, suggestions.length);
+  assert.deepEqual(normalizeSanctionList({ code: " CMIC ", name: " Chinese Military Industrial Complex ", regulator: "US", description: "" }),
+    { value: { code: "CMIC", name: "Chinese Military Industrial Complex", regulator: "US", description: "" } });
+  assert.match((normalizeSanctionList({ code: "", name: "x", regulator: "US", description: "" }) as { error: string }).error, /Kürzel/);
+  assert.match((normalizeSanctionList({ code: "ETS 4", name: "x", regulator: "US", description: "" }) as { error: string }).error, /ETS-Kategorie/);
+  assert.match((normalizeSanctionList({ code: "CTL", name: "Canada List", regulator: " ", description: "" }) as { error: string }).error, /Regulator/);
+  assert.match((normalizeSanctionList({ code: CSV_LIST_PLACEHOLDER, name: "x", regulator: "x", description: "" }) as { error: string }).error, /reserviert/);
+  assert.ok("error" in normalizeSanctionList({ code: 4, name: "x", regulator: "x", description: "" }));
+  const lists = SAP_EXAMPLE_LISTS.map((list, index) => ({ id: String(index), ...list }));
+  assert.equal(listLabel("CMIC", lists), "CMIC – Chinese Military Industrial Complex");
+  assert.equal(listLabel("Unbekannt", lists), "Unbekannt");
+  assert.equal(new Set(SAP_EXAMPLE_LISTS.map((list) => list.code)).size, SAP_EXAMPLE_LISTS.length);
 });
-
