@@ -1,6 +1,7 @@
 "use client";
 import { listLabel } from "../../lib/register/lists";
 import { StepAttachments } from "./attachments";
+import { SanctionListSelect } from "./list-select";
 import { translateAudit, translateStepResult } from "../../lib/i18n/messages";
 import { canEditWorkspace } from "../../lib/roles";
 import { useLanguage } from "../language";
@@ -394,7 +395,6 @@ function ReclassifyForm({ p }: { p: BlockedPartner }) {
   const etsChanged = ets !== p.ets;
   const changed = !!list && (isNew || etsChanged);
   const reviewAgain = etsChanged && needsReviewAfterReclassification(p);
-  const others = sanctionLists.filter((candidate) => !assigned.includes(candidate.code));
   const save = async () => {
     if (!changed || saving) return;
     setSaving(true);
@@ -414,12 +414,8 @@ function ReclassifyForm({ p }: { p: BlockedPartner }) {
       </div>
       <div className="rg-field">
         <Label for="rg-reclassify-list" required>{t(etsChanged ? "Wegen Sanktionsliste" : "Sanktionsliste ergänzen")}</Label>
-        <Select id="rg-reclassify-list" accessibleName={t("Sanktionsliste")} disabled={saving} value={list}
-          onChange={(event) => setList(event.target.value)}>
-          <Option value="">{t("Liste auswählen …")}</Option>
-          {assigned.map((code) => <Option key={`a-${code}`} value={code} additionalText={t("zugeordnet")}>{t(listLabel(code, sanctionLists))}</Option>)}
-          {others.map((candidate) => <Option key={candidate.id} value={candidate.code} additionalText={candidate.regulator}>{listLabel(candidate.code, sanctionLists)}</Option>)}
-        </Select>
+        <SanctionListSelect id="rg-reclassify-list" accessibleName={t("Sanktionsliste")} disabled={saving} value={list} onChange={setList}
+          extra={assigned.map((code) => ({ code, label: t(listLabel(code, sanctionLists)), additionalText: t("zugeordnet") }))} />
         <Text className="rg-muted">{t(isNew && !etsChanged ? "Die Liste wird ergänzt, die ETS-Kategorie bleibt." : "Fehlt eine Liste, lege sie unter Administration → Sanktionslisten an.")}</Text>
       </div>
       <div className="rg-field">

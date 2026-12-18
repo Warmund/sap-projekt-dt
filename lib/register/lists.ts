@@ -108,14 +108,14 @@ export function listNameProblem(name: string) {
 }
 
 /**
- * Sanktionslisten, die SAP im Termin am 18.12.2026 als Beispiele genannt hat. Die Migration legt sie an;
+ * Beispiel-Listen laut Notizen aus der Abstimmung mit SAP am 18.12.2026. Die Migration legt sie an;
  * insgesamt gibt es bei SAP gut 80 Listen, die Export Control unter Administration → Sanktionslisten pflegt.
  */
 export const SAP_EXAMPLE_LISTS: readonly Omit<SanctionList, "id">[] = [
   { code: "ACL", name: "Australia Consolidated List", regulator: "Australien", description: "" },
   { code: "CMIC", name: "Chinese Military Industrial Complex", regulator: "US", description: "" },
   { code: "CTL", name: "Canada List", regulator: "Kanada", description: "" },
-  { code: "ERL", name: "End-User Requiring License", regulator: "US", description: "Kürzel im Termin als „ERL“ bzw. „RRL“ verstanden, mit SAP bestätigen." },
+  { code: "ERL", name: "End-User Requiring License", regulator: "US", description: "Kürzel in den Notizen nicht eindeutig (ERL oder RRL), mit SAP bestätigen." },
   { code: "EORU", name: "Executive Order Russia", regulator: "US", description: "" },
   { code: "EUS", name: "European Union Sanctions List", regulator: "EU", description: "" },
 ];
