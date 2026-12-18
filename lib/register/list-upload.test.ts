@@ -31,7 +31,7 @@ test("headers are matched loosely, ETS values are normalized, bad rows are repor
 });
 
 test("list name rules", () => {
-  assert.equal(validListName("  "), "Gib der Liste einen Namen.");
+  assert.equal(validListName("  "), "Wähle die Sanktionsliste aus den Stammdaten.");
   assert.equal(validListName("Nicht angegeben (CSV)"), "Dieser Name ist für importierte Bestandsdaten reserviert.");
   assert.equal(validListName("UN-Liste"), undefined);
 });
@@ -43,7 +43,7 @@ test("uploaded entries without BP ID only match known customers; duplicates are 
   const { entries } = parseListRows([["Name", "Land", "ETS-Kategorie", "BP-ID"], ["alpha ag", "Iran", "ETS4", ""], ["Alpha AG", "Iran", "ETS5", ""], ["Neu Ltd", "Iran", "ETS4", ""], ["Neu Zwei", "Iran", "ETS4", "901"]]);
   const plan = planListImport(uploadedList("UN-Liste", "un.xlsx", entries), [noBlock]);
   assert.deepEqual(plan.map((item) => item.action), ["addList", "skipped", "skipped", "new"]);
-  assert.equal(plan[0].canStartBlocking, true);
+  assert.equal(plan[0].reviewAgain, true);
   assert.match(plan[1].reason!, /weiter oben/);
   assert.match(plan[2].reason!, /keine BP-ID/);
 });

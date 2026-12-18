@@ -123,28 +123,36 @@ export function decide(p: BlockedPartner, decision: ReviewDecision, by: string, 
   };
 }
 
-/** Entscheidungen, bei denen eine spätere Umstufung die Sperrschritte direkt starten kann (Issue #62). */
+/**
+ * Entscheidungen, nach denen eine Umstufung (neue ETS-Kategorie) den Fall erneut zur Vier-Augen-Freigabe schickt.
+ * Laut SAP (Termin 18.12.2026) gilt das bei jeder Umstufung, unabhängig vom Grund. Bei laufender oder
+ * abgeschlossener Sperre wird die Umstufung nur festgehalten, eine Aufhebung der Sperre ist nicht abgebildet.
+ */
 export const RESTARTABLE_DECISIONS: readonly Decision[] = ["sanctionedNoBlock", "declined"];
+/** Früher (bis 17.12.2026): Sperrschritte starteten nach Umstufung ohne Freigabe. Nur noch für ältere Audit-Einträge. */
 export const RESTART_TEXT = "Sperrpflicht nach Umstufung, Sperrschritte ohne erneute Vier-Augen-Freigabe gestartet";
+export const REVIEW_AGAIN_TEXT = "Nach Umstufung erneut zur Vier-Augen-Freigabe";
 
-/** Sperrschritte wurden nach einer Umstufung ohne erneute Vier-Augen-Freigabe gestartet. */
+/** Ältere Fälle: Sperrschritte wurden nach einer Umstufung ohne erneute Vier-Augen-Freigabe gestartet. */
 export function restartedAfterReclassification(p: BlockedPartner) {
   return p.decision === "approved" && p.audit.some((entry) => entry.text.startsWith(RESTART_TEXT));
 }
 
-/**
- * Kunde war „Sanktioniert ohne Sperre“ (oder abgelehnt) und muss nach einer Umstufung gesperrt werden.
- * Laut Absprache starten die Sperrschritte direkt; die frühere Entscheidung bleibt im Audit-Trail.
- */
-export function startBlockingAfterReclassification(p: BlockedPartner, by: string, reason: string, now = new Date()): BlockedPartner {
-  if (!RESTARTABLE_DECISIONS.includes(p.decision)) return p;
-  const at = now.toISOString();
-  const automatic = !windDownActive(p, now);
+/** Nach einer Umstufung braucht dieser Fall eine neue Vier-Augen-Entscheidung. */
+export function needsReviewAfterReclassification(p: BlockedPartner) {
+  return RESTARTABLE_DECISIONS.includes(p.decision);
+}
+
+const DECISION_LABEL: Record<Decision, string> = {
+  pending: "Zur Freigabe", approved: "Freigegeben", sanctionedNoBlock: "Sanktioniert ohne Sperre", declined: "Abgelehnt", migrated: "Migriert",
+};
+
+/** Fall zurück auf „Zur Freigabe“; die frühere Entscheidung bleibt im Audit-Trail. */
+function backToReview(p: BlockedPartner, by: string, reason: string, at: string): BlockedPartner {
+  if (!needsReviewAfterReclassification(p)) return p;
   return {
-    ...p, decision: "approved", decidedBy: by, decidedAt: at, decisionComment: reason || undefined,
-    completed: automatic ? autoCompleted(p, at) : { ...p.completed },
-    audit: [...p.audit, { at, by, text: RESTART_TEXT + (reason ? `: ${reason}` : "") },
-      ...(automatic ? [{ at, by: "System", text: AUTO_RESULT }] : [])],
+    ...p, decision: "pending", decidedBy: undefined, decidedAt: undefined, decisionComment: undefined,
+    audit: [...p.audit, { at, by, text: `${REVIEW_AGAIN_TEXT}, bisher „${DECISION_LABEL[p.decision]}“${reason ? `: ${reason}` : ""}` }],
   };
 }
 
@@ -187,45 +195,45 @@ export function currentListings(p: BlockedPartner): Listing[] {
   return listings.length > 1 ? listings.filter((listing) => listing.list !== CSV_LIST_PLACEHOLDER) : listings;
 }
 
-/** Alle aktuellen ETS-Kategorien des Kunden (eine je Liste), sortiert. */
+/** ETS-Kategorie des Kunden. Eine je Kunde (aus GTS); als Liste, damit Anzeige, Filter und Export einheitlich bleiben. */
 export function etsCategories(p: BlockedPartner): EtsCategory[] {
-  const values = new Set(currentListings(p).map((listing) => listing.ets));
-  if (!values.size) values.add(p.ets);
-  return ETS_ORDER.filter((ets) => values.has(ets));
+  return [p.ets];
 }
 
 export type ClassifyInput = {
+  /** Liste, die ergänzt wird, oder Liste, wegen der umgestuft wird. */
   list: string; ets: EtsCategory; by: string; comment?: string; source: string; reference?: string;
-  /** Nur bei „Sanktioniert ohne Sperre“ oder „Abgelehnt“: Sperrschritte direkt starten (Issue #62). */
-  startBlocking?: boolean;
 };
 
 /**
- * Kunde kommt auf eine weitere Sanktionsliste oder die ETS-Kategorie für eine Liste ändert sich.
- * Keine Vier-Augen-Freigabe. Die führende ETS-Kategorie (p.ets) ist die der jüngsten Änderung.
+ * Kunde kommt auf eine weitere Sanktionsliste und/oder seine ETS-Kategorie ändert sich (wegen dieser Liste).
+ * Eine Umstufung schickt „Sanktioniert ohne Sperre“ und „Abgelehnt“ erneut zur Vier-Augen-Freigabe.
  */
 export function classify(p: BlockedPartner, input: ClassifyInput, now = new Date()): BlockedPartner {
   const list = input.list.trim();
   if (!list) return p;
   const current = currentListings(p);
   const known = current.find((listing) => listing.list === list);
-  if (known && known.ets === input.ets) return p;
+  const etsChanged = input.ets !== p.ets;
+  if (known && !etsChanged) return p;
   const at = now.toISOString();
   const comment = input.comment?.trim() || undefined;
   const entry: Classification = {
-    at, by: input.by, list, ets: input.ets, previousEts: known?.ets, source: input.source,
+    at, by: input.by, list, ets: input.ets, previousEts: etsChanged ? p.ets : undefined, source: input.source,
     reference: input.reference?.trim() || undefined, comment,
   };
   const lists = current.map((listing) => listing.list);
   const sanctionsLists = known ? lists : [...lists.filter((value) => value !== CSV_LIST_PLACEHOLDER), list];
-  const change = known ? `${list}: ${known.ets} → ${input.ets}` : `${list} (${input.ets})`;
+  const etsText = `ETS ${p.ets} → ${input.ets}`;
+  const text = known ? `Einstufung geändert: ${etsText} wegen ${list}`
+    : etsChanged ? `Sanktionsliste ergänzt: ${list}, ${etsText}` : `Sanktionsliste ergänzt: ${list}`;
   const suffix = [input.source, comment].filter(Boolean).join(", ");
   const next: BlockedPartner = {
     ...p, ets: input.ets, sanctionsLists, sanctionsList: sanctionsLists[0],
     classifications: [...classificationHistory(p), entry],
-    audit: [...p.audit, { at, by: input.by, text: `${known ? "Einstufung geändert" : "Sanktionsliste ergänzt"}: ${change}${suffix ? ` (${suffix})` : ""}` }],
+    audit: [...p.audit, { at, by: input.by, text: `${text}${suffix ? ` (${suffix})` : ""}` }],
   };
-  return input.startBlocking ? startBlockingAfterReclassification(next, input.by, `${change}`, now) : next;
+  return etsChanged ? backToReview(next, input.by, `${etsText} wegen ${list}`, at) : next;
 }
 
 export type RemoveListingInput = { list: string; by: string; comment: string; source: string };
@@ -233,7 +241,7 @@ export type RemoveListingInput = { list: string; by: string; comment: string; so
 /**
  * Kunde wird von einer Sanktionsliste genommen (Delisting). Der Verlauf bleibt vollständig, die Liste zählt nicht mehr.
  * Mindestens eine Liste bleibt; die Aufhebung einer ganzen Sperre ist nicht Teil des Prototyps.
- * Führend ist danach die Kategorie der zuletzt geänderten verbleibenden Liste.
+ * Die ETS-Kategorie des Kunden bleibt; sie ändert sich nur über eine Umstufung.
  */
 export function removeListing(p: BlockedPartner, input: RemoveListingInput, now = new Date()): BlockedPartner {
   const current = currentListings(p);
@@ -242,13 +250,12 @@ export function removeListing(p: BlockedPartner, input: RemoveListingInput, now 
   if (!known || !rest.length) return p;
   const at = now.toISOString();
   const comment = input.comment.trim() || undefined;
-  const entry: Classification = { at, by: input.by, list: known.list, ets: known.ets, source: input.source, comment, removed: true };
-  const leading = rest.reduce((a, b) => (b.changedAt > a.changedAt ? b : a));
+  const entry: Classification = { at, by: input.by, list: known.list, ets: p.ets, source: input.source, comment, removed: true };
   const sanctionsLists = rest.map((listing) => listing.list);
   return {
-    ...p, ets: leading.ets, sanctionsLists, sanctionsList: sanctionsLists[0],
+    ...p, sanctionsLists, sanctionsList: sanctionsLists[0],
     classifications: [...classificationHistory(p), entry],
-    audit: [...p.audit, { at, by: input.by, text: `Von Sanktionsliste entfernt: ${known.list} (${known.ets})${comment ? ` (${comment})` : ""}` }],
+    audit: [...p.audit, { at, by: input.by, text: `Von Sanktionsliste entfernt: ${known.list}${comment ? ` (${comment})` : ""}` }],
   };
 }
 
