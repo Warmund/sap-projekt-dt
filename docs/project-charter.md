@@ -4,12 +4,13 @@
 
 **Author:** Projektteam der Frankfurt University of Applied Sciences
 
-**Status:** Arbeitsstand, 17.12.2026
+**Status:** Arbeitsstand, 18.12.2026
 
 ## Change log
 
 | Author | Date | Change | Version |
 | --- | --- | --- | --- |
+| Agent | 18.12.2026 | SAP-Feedback vom 18.12.2026 umgesetzt: Stammdaten der Sanktionslisten (Kürzel, Bezeichnung, Regulator, Beschreibung) mit Auswahl statt Freitext; eine ETS-Kategorie je Kunde, die Liste nennt den Grund; jede Umstufung bei „Sanktioniert ohne Sperre“ und „Abgelehnt“ geht erneut zur Vier-Augen-Freigabe; Nachweis-Upload zur Cloud-Sperre; Register-Filter nach LoB und Cloud-Produkt. Annahmen und Risiko zur führenden Kategorie und zum Neustart ohne Freigabe ersetzt. | 5.35 |
 | Agent | 17.12.2026 | Listennamen mit Vorschlägen bekannter Sanktionslisten; ETS-Kategorien als Listenname werden abgelehnt. Zurück-Pfeil im Kunden, Suche und Filter im Register bleiben erhalten, Browser-Zurück wechselt zwischen Ansichten. | 5.34 |
 | Agent | 17.12.2026 | Kunde lässt sich mit Pflicht-Begründung von einer Sanktionsliste nehmen (Delisting). Der Verlauf bleibt vollständig, mindestens eine Liste bleibt; die Aufhebung einer ganzen Sperre ist offen und mit SAP zu klären. | 5.33 |
 | Agent | 17.12.2026 | Cloud-Tenants lassen sich im Kunden erfassen und entfernen, bis die Cloud-Sperre bestätigt ist (Audit-Eintrag je Änderung). Ohne Tenants zeigt Partner Teams einen Hinweis statt der Bestätigung. Fehlermeldungen im Register werden über der Kopfzeile angezeigt statt verdeckt. | 5.32 |
@@ -165,11 +166,13 @@ Quantitative Zielwerte für Zeitersparnis, Datenqualität oder Kostenreduktion s
 - Vier-Augen-Prüfung neuer Registereinträge und Versionsprüfung bei konkurrierenden Änderungen werden serverseitig durchgesetzt. Der Server prüft die Gruppenberechtigung für jede Registeränderung.
 - Wind-down-Fälle können sofort erfasst und im Vier-Augen-Prinzip freigegeben werden. Vor dem erfassten Startdatum bleiben die Sperrschritte zurückgestellt. Ab diesem Datum erscheinen die fälligen Aufgaben für freigegebene Fälle im Tab „Partner Teams“. Maßgeblich ist der Kalendertag in Europe/Berlin. [Issue #61](https://github.com/Warmund/sap-projekt-dt/issues/61)
 - Es gilt eine feste Folge nach der Vier-Augen-Freigabe: S-User (automatischer Abschluss im MVP), offene Support-Tickets in ServiceNow prüfen und schließen, danach SHN aktivieren, I7P Control Table Board in RCSC bearbeiten, Benachrichtigung, SCG mit IRDP-Flag im Launchpad und BCP-Ticket und zuletzt Cloud-Sperre je LoB für Cloud-Kunden. Nur SCG und Cloud-Sperre je LoB bleiben manuell bei den Partner Teams. SCG ist erst nach separater Bestätigung von IRDP und BCP abgeschlossen. Das Register schließt alle anderen Schritte nach Freigabe automatisch ab. Partner Teams bietet eine Auswahl zwischen SCG und Cloud-Sperre je LoB. Die tatsächliche Ausführung in externen Systemen bleibt außerhalb der Demo.
-- Ein Geschäftspartner kann auf mehreren Sanktionslisten stehen und hat je Liste eine eigene ETS-Kategorie. Jede Aufnahme auf eine Liste und jede Änderung der Kategorie wird im Einstufungsverlauf mit Zeitpunkt, Person und Quelle gespeichert. Führend ist die Kategorie der jüngsten Änderung; diese Regel ist eine Annahme des Teams und mit SAP zu bestätigen.
+- Ein Geschäftspartner kann auf mehreren Sanktionslisten stehen, hat aber genau eine ETS-Kategorie; sie kommt aus SAP GTS (mit SAP am 18.12.2026 bestätigt). Die Liste nennt den Grund einer Einstufung. Jede Aufnahme auf eine Liste und jede Änderung der Kategorie wird im Einstufungsverlauf mit Zeitpunkt, Person, Quelle und Liste gespeichert.
+- Die Sanktionslisten (bei SAP gut 80, selten Änderungen) werden als Stammdaten mit Kürzel, Bezeichnung, Regulator und Beschreibung gepflegt. Kunden werden nur Listen aus den Stammdaten zugeordnet; eine Schnittstelle zum Abgleich der Listen mit SAP GTS ist nicht Bestandteil des MVP.
 - Weitere Sanktionslisten werden über einen Listenimport mit Vorschau abgeglichen. Bekannte Kunden erhalten die Liste mit ihrer Kategorie, neue Treffer kommen zur Vier-Augen-Freigabe ins Register. Im MVP steht dafür eine fiktive Demo-Liste zur Verfügung; in der Zielarchitektur liefert das Screening in SAP GTS die Zuordnung zur Business Partner ID.
 - Export Control kann einen Kunden mit Begründung von einer Liste nehmen; der Eintrag bleibt im Einstufungsverlauf. Mindestens eine Liste bleibt bestehen, weil die Aufhebung einer Sperre (Entsperren in GTS, S-User, Cloud) noch nicht fachlich geklärt ist. Diese Grenze ist eine Annahme des Teams.
 - Neben der Demo-Liste kann Export Control eigene Listen als Excel- oder CSV-Datei hochladen (Vorlage mit Pflichtspalten Name, Land, ETS-Kategorie). Ohne BP-ID werden nur bereits erfasste Kunden über den Namen ergänzt; das tatsächliche Format der SAP-Listen ist noch offen.
-- Muss ein Kunde mit „Sanktioniert ohne Sperre“ oder „Abgelehnt“ nach einer Umstufung gesperrt werden, starten die Sperrschritte auf ausdrückliche Auswahl direkt, ohne erneute Vier-Augen-Freigabe. Die frühere Entscheidung bleibt im Audit-Trail.
+- Ändert sich die ETS-Kategorie eines Kunden mit „Sanktioniert ohne Sperre“ oder „Abgelehnt“, geht der Fall erneut zur Vier-Augen-Freigabe, unabhängig vom Grund (SAP, 18.12.2026). Die frühere Entscheidung bleibt im Audit-Trail. Bei laufender oder abgeschlossener Sperre wird die Umstufung nur festgehalten.
+- Zur Cloud-Sperre können Tickets oder Bestätigungen der LoBs als Datei (höchstens 3 MB) im Register abgelegt werden. Die Ablage erfolgt im MVP in der Datenbank; ein Dokumentenmanagementsystem ist nicht angebunden.
 - Eine Sperre gilt als abgeschlossen, wenn alle Sperrschritte und die Benachrichtigung bestätigt sind. Der Abschluss wird im Audit-Trail festgehalten; die Abschlussinformation an die Beteiligten erfolgt als E-Mail-Entwurf.
 - Unter „Benachrichtigungen“ können mehrere Kunden mit Freigabe und ausstehendem E-Mail-Versand und Empfänger aus einer festen Liste für einen gemeinsamen E-Mail-Entwurf ausgewählt werden. Der Versand erfolgt außerhalb des MVP im eigenen E-Mail-Programm. Die manuelle Versandbestätigung entfernt die Kunden aus der offenen E-Mail-Liste.
 - Kubernetes, SAP BTP, Microservices, Hochverfügbarkeit, Backups und Betriebsmonitoring sind nicht Bestandteil des MVP. Vercel Web Analytics wird für Seitenaufrufe eingebunden.
@@ -210,7 +213,8 @@ Schätzungen zu monetärem Nutzen, Projektkosten und späteren Betriebskosten li
 | CRM-ID aus CSV ist noch nicht fachlich als GTS-BP-ID bestätigt; Freigaben, konkrete Listen und Tenant-Daten fehlen | Zuordnung und fehlende Informationen mit SAP prüfen; importierte Fälle bleiben zur Prüfung, Cloud-Abschluss ohne Tenants ist gesperrt; Export Control kann Tenants bis zur Anbindung einer Quelle manuell im Kunden erfassen |
 | Repository wird von Vercel als öffentlich gemeldet; spätere Umstellung auf privat würde die Hobby-Autorenbeschränkung wieder relevant machen | Sichtbarkeit bewusst verwalten; ausschließlich synthetische Mock-Daten und keine Secrets im Repository |
 | Softwareentwicklung hat noch nicht begonnen | Terminrisiko für Implementierung, Test und Dokumentation bis Ende Januar |
-| Führende ETS-Kategorie (jüngste Änderung) und direkter Neustart der Sperrschritte ohne erneute Vier-Augen-Freigabe sind Annahmen des Teams | Mit SAP in der nächsten Abstimmung bestätigen; Anpassung betrifft nur Workflow-Logik, nicht das Datenmodell |
+| Die vollständige Liste der gut 80 Sanktionslisten liegt noch nicht vor; einzelne Kürzel sind unsicher (ERL oder RRL) | Liste bei SAP anfordern und einmalig unter Administration → Sanktionslisten erfassen; das Kürzel ist änderbar, solange kein Kunde die Liste hat |
+| Nachweise liegen als Dateien in der gemeinsamen Datenbank und erhöhen deren Größe | Größe je Datei auf 3 MB begrenzt; für den Betrieb wäre eine Dateiablage oder ein Dokumentenmanagementsystem vorzusehen |
 | Projektende und Abnahmerollen sind nicht bestätigt | Unsicherheit bei Planung und formaler Abnahme |
 
 ## 5 Stakeholders and Governance
