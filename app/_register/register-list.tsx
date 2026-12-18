@@ -27,7 +27,7 @@ import { ExcelButton } from "./excel-button";
 import { useRegister } from "./store";
 import { StatusBadge } from "./ui";
 
-const emptyFilters = { country: "", ets: "", list: "", cloud: "", status: "", from: "", to: "" };
+const emptyFilters = { country: "", ets: "", list: "", cloud: "", lob: "", product: "", status: "", from: "", to: "" };
 const unique = (values: string[]) => [...new Set(values)].filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
 
 export function RegisterList() {
@@ -45,7 +45,7 @@ function RegisterResults() {
   const [sort, setSort] = useState(() => lastView.sort);
   const [filters, setFilters] = useState(() => lastView.filters);
   useEffect(() => { lastView = { query, sort, filters }; }, [query, sort, filters]);
-  const activeCount = [filters.country, filters.ets, filters.list, filters.cloud, filters.status, filters.from || filters.to].filter(Boolean).length;
+  const activeCount = [filters.country, filters.ets, filters.list, filters.cloud, filters.lob, filters.product, filters.status, filters.from || filters.to].filter(Boolean).length;
   const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
   const q = query.trim().toLowerCase();
   const scoped = partners.filter((p) => matchesRegisterFilter(p, registerFilter));
@@ -54,12 +54,14 @@ function RegisterResults() {
     if (filters.ets && !etsCategories(p).some((ets) => ets === filters.ets)) return false;
     if (filters.list && !(p.sanctionsLists ?? [p.sanctionsList]).includes(filters.list)) return false;
     if (filters.cloud && p.cloudCustomer !== (filters.cloud === "Ja")) return false;
+    if (filters.lob && !p.tenants.some((tenant) => tenant.lob === filters.lob)) return false;
+    if (filters.product && !p.tenants.some((tenant) => tenant.product === filters.product)) return false;
     if (filters.status && overallStatus(p) !== filters.status) return false;
     if (filters.from || filters.to) {
       const date = formatDate(p.gtsBlockedAt).split(".").reverse().join("-");
       if (invalidRange || (filters.from && date < filters.from) || (filters.to && date > filters.to)) return false;
     }
-    return !q || [p.name, p.bpId, p.erpId, ...p.tenants.map((t) => t.tenantId), ...currentListings(p).flatMap((l) => [l.list, t(l.list), l.reference ?? ""])]
+    return !q || [p.name, p.bpId, p.erpId, ...p.tenants.flatMap((tenant) => [tenant.tenantId, tenant.lob, tenant.product]), ...currentListings(p).flatMap((l) => [l.list, t(l.list), l.reference ?? ""])]
       .some((v) => v.toLowerCase().includes(q));
   });
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
@@ -82,6 +84,8 @@ function RegisterResults() {
     { key: "ets", label: "ETS", options: unique(scoped.flatMap((p) => etsCategories(p))) },
     { key: "list", label: t("Sanktionsliste"), options: unique(scoped.flatMap((p) => p.sanctionsLists ?? [p.sanctionsList])) },
     { key: "cloud", label: "Cloud", options: ["Ja", "Nein"] },
+    { key: "lob", label: t("Line of Business"), options: unique(scoped.flatMap((p) => p.tenants.map((tenant) => tenant.lob))) },
+    { key: "product", label: t("Cloud-Produkt"), options: unique(scoped.flatMap((p) => p.tenants.map((tenant) => tenant.product))) },
     { key: "status", label: t("Status"), options: unique(scoped.map((partner) => overallStatus(partner))) },
   ] as const;
   const title = registerFilter === "all" ? t("Geschäftspartner") : t(REGISTER_FILTERS[registerFilter]);

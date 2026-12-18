@@ -10,9 +10,10 @@ import { RegisterContacts } from "./_register/contacts";
 import { useRegister } from "./_register/store";
 import { Section } from "./_register/ui";
 import { RegisterTags } from "./_register/tags";
+import { RegisterSanctionLists } from "./_register/sanction-lists";
 import { Users } from "./users";
 
-export type AdministrationView = "admin-imports" | "admin-cloud" | "admin-tags" | "rg-contacts" | "users";
+export type AdministrationView = "admin-imports" | "admin-cloud" | "admin-lists" | "admin-tags" | "rg-contacts" | "users";
 
 export function Administration({ view, canEdit, currentUserId, onSelect }: {
   view: AdministrationView;
@@ -28,7 +29,7 @@ export function Administration({ view, canEdit, currentUserId, onSelect }: {
     titleArea={<DynamicPageTitle heading={<Title level="H1" size="H3">Administration</Title>} />}>
     <TabContainer onTabSelect={({ detail }) => {
       const key = detail.tab.dataset.key;
-      if (key === "admin-imports" || key === "admin-cloud" || key === "rg-contacts" || key === "users" || key === "admin-tags") onSelect(key);
+      if (key === "admin-imports" || key === "admin-cloud" || key === "admin-lists" || key === "rg-contacts" || key === "users" || key === "admin-tags") onSelect(key);
     }}>
       <Tab text={t("Sperrfälle")} data-key="admin-imports" selected={view === "admin-imports"}>
         <div className="rg-page">
@@ -48,6 +49,9 @@ export function Administration({ view, canEdit, currentUserId, onSelect }: {
             <Text>{missingTenants} {t("Cloud-Kunden ohne Tenant-Daten. Ein künftiges Datenprodukt soll Tenant-ID, Produkt und Line of Business je Geschäftspartner liefern. Die Quelle ist noch zu klären.")}</Text>
           </Section>
         </div>
+      </Tab>
+      <Tab text={t("Sanktionslisten")} data-key="admin-lists" selected={view === "admin-lists"}>
+        {view === "admin-lists" && <RegisterSanctionLists canEdit={canEdit} />}
       </Tab>
       <Tab text={t("Länder-Kontakte")} data-key="rg-contacts" selected={view === "rg-contacts"}>
         {view === "rg-contacts" && <RegisterContacts />}

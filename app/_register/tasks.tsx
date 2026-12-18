@@ -14,6 +14,7 @@ import { MessageStrip } from "@ui5/webcomponents-react/MessageStrip";
 import { stepStatuses, STEP_DEFS, MANUAL_STEPS, SCG_STEPS } from "../../lib/register/workflow";
 import { useRegister } from "./store";
 import { Section, StepBadge } from "./ui";
+import { StepAttachments } from "./attachments";
 
 /** Sicht einer Nachbarabteilung: nur eigene Schritte, nur Erledigung bestätigen. */
 export function RegisterTasks() {
@@ -68,6 +69,7 @@ export function RegisterTasks() {
               <Text>{t(definition.runningText)}{step === "cloud" && p.tenants.length > 0 && ` · ${p.tenants.map((tenant) => `${tenant.tenantId} (${tenant.product})`).join(", ")}`}</Text>
               <Text className="rg-muted">{status === "waiting" ? t("Wartet auf vorherige Sperrschritte") : t("Freigegeben am {0}", date(p.decidedAt!))}</Text>
             </div>
+            {step === "cloud" && <StepAttachments p={p} step="cloud" />}
             {status === "running" && step === "cloud" && !p.tenants.length && <MessageStrip hideCloseButton design="Critical">
               {t("Tenant-Daten fehlen. Export Control trägt sie beim Kunden im Tab Stammdaten ein, danach kann die Cloud-Sperre bestätigt werden.")}
             </MessageStrip>}

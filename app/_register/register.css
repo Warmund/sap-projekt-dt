@@ -75,6 +75,11 @@ html[data-theme="dark"] .rg-bar-track { background: color-mix(in srgb, var(--sap
 .rg-info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.75rem; }
 .rg-dialog-footer { display: flex; justify-content: flex-end; gap: 0.5rem; width: 100%; padding: 0.5rem 0; }
 .rg-dialog-form { display: grid; gap: 0.75rem; min-width: min(28rem, 80vw); }
+.rg-dialog-form ui5-input, .rg-dialog-form ui5-select { width: 100%; }
+.rg-list-search { width: min(100%, 24rem); }
+.rg-attachments { display: grid; gap: 0.375rem; margin-top: 0.25rem; }
+.rg-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.rg-file-input { display: none; }
 .rg-selectable-row { cursor: pointer; }
 .rg-mail { display: grid; gap: 0.5rem; max-width: 36rem; }
 .rg-pre { white-space: pre-line; }

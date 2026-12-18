@@ -1,8 +1,7 @@
 "use client";
-import { ListNameInput } from "./list-name-input";
+import { SanctionListSelect } from "./list-select";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@ui5/webcomponents-react/Button";
-import { CheckBox } from "@ui5/webcomponents-react/CheckBox";
 import { DynamicPage } from "@ui5/webcomponents-react/DynamicPage";
 import { DynamicPageTitle } from "@ui5/webcomponents-react/DynamicPageTitle";
 import { Label } from "@ui5/webcomponents-react/Label";
@@ -53,9 +52,8 @@ export function RegisterListImport() {
   const [reading, setReading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [previewed, setPreviewed] = useState(false);
-  const [startBlocking, setStartBlocking] = useState(new Set<string>());
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState<{ list: string; counts: Record<ImportAction, number>; started: number } | null>(null);
+  const [done, setDone] = useState<{ list: string; counts: Record<ImportAction, number>; review: number } | null>(null);
 
   const isUpload = source === UPLOAD;
   const nameError = isUpload ? validListName(listName) : undefined;
@@ -67,12 +65,7 @@ export function RegisterListImport() {
   const changes = plan.length - counts.unchanged - counts.skipped;
   const history = importHistory(partners);
 
-  const reset = () => { setPreviewed(false); setStartBlocking(new Set()); setDone(null); };
-  const toggle = (bpId: string) => setStartBlocking((current) => {
-    const next = new Set(current);
-    if (next.has(bpId)) next.delete(bpId); else next.add(bpId);
-    return next;
-  });
+  const reset = () => { setPreviewed(false); setDone(null); };
 
   const readFile = async (file: File | undefined) => {
     if (!file) return;
@@ -83,7 +76,6 @@ export function RegisterListImport() {
         ? csvRows(new Uint8Array(await file.arrayBuffer()))
         : await excelRows(file);
       setUpload({ fileName: file.name, parsed: parseListRows(rows) });
-      if (!listName.trim()) setListName(file.name.replace(/\.(xlsx|csv)$/i, ""));
     } catch (error) {
       setUpload({ fileName: file.name, error: error instanceof Error ? error.message : "Die Datei konnte nicht gelesen werden." });
     } finally {
@@ -95,15 +87,12 @@ export function RegisterListImport() {
   const submit = async () => {
     if (saving || !changes || !list) return;
     setSaving(true);
-    const chosen = plan.filter((item) => item.canStartBlocking && item.partner && startBlocking.has(item.partner.bpId)).map((item) => item.partner!.bpId);
+    const review = plan.filter((item) => item.reviewAgain).length;
     try {
       const ok = isUpload
-        ? await importUploadedList(list.name, list.version, list.entries.map(({ name, country, ets, bpId, erpId, region, reference }) => ({ name, country, ets, bpId, erpId, region, reference })), chosen)
-        : await importList(list.id, chosen);
-      if (ok) {
-        setDone({ list: list.name, counts, started: chosen.length });
-        setStartBlocking(new Set());
-      }
+        ? await importUploadedList(list.name, list.version, list.entries.map(({ name, country, ets, bpId, erpId, region, reference }) => ({ name, country, ets, bpId, erpId, region, reference })))
+        : await importList(list.id);
+      if (ok) setDone({ list: list.name, counts, review });
     } finally { setSaving(false); }
   };
 
@@ -114,8 +103,8 @@ export function RegisterListImport() {
       subheading={<Text>{t("Weitere Sanktionslisten mit dem Register abgleichen")}</Text>} />}>
     <div className="rg-page rg-narrow">
       {done && <MessageStrip design="Positive" onClose={() => setDone(null)}>
-        {t("{0} übernommen: {1} neue Fälle zur Freigabe, {2} Kunden mit ergänzter Liste, {3} geänderte Einstufungen, {4} Sperrabläufe gestartet.",
-          t(done.list), done.counts.new, done.counts.addList, done.counts.changeEts, done.started)}
+        {t("{0} übernommen: {1} neue Fälle zur Freigabe, {2} Kunden mit ergänzter Liste, {3} geänderte Einstufungen, davon {4} erneut zur Freigabe.",
+          t(done.list), done.counts.new, done.counts.addList, done.counts.changeEts, done.review)}
       </MessageStrip>}
       <Section title={t("Sanktionsliste auswählen")}
         sub={isUpload
@@ -131,9 +120,9 @@ export function RegisterListImport() {
             </Select>
           </div>
           {isUpload && <div className="rg-field">
-            <Label for="rg-import-name" required>{t("Name der Liste")}</Label>
-            <ListNameInput id="rg-import-name" value={listName} maxlength={200} disabled={saving} accessibleName={t("Name der Liste")}
-              placeholder={t("z. B. UN-Sanktionsliste Dezember")} onChange={(next) => { setListName(next); reset(); }} />
+            <Label for="rg-import-name" required>{t("Sanktionsliste (Stammdaten)")}</Label>
+            <SanctionListSelect id="rg-import-name" value={listName} disabled={saving} accessibleName={t("Sanktionsliste (Stammdaten)")}
+              onChange={(next) => { setListName(next); reset(); }} />
           </div>}
         </div>
 
@@ -204,8 +193,7 @@ export function RegisterListImport() {
                 <Link accessibleRole="Button" onClick={() => open("rg-detail", item.partner!.id)}>{t("Kunde öffnen")}</Link>
               </div>}
             </div></TableCell>
-            <TableCell><RestartCell item={item} checked={!!item.partner && startBlocking.has(item.partner.bpId)} disabled={saving}
-              onToggle={() => item.partner && toggle(item.partner.bpId)} /></TableCell>
+            <TableCell><ReviewCell item={item} /></TableCell>
           </TableRow>)}
         </Table>
       </Section>}
@@ -239,12 +227,12 @@ async function excelRows(file: File) {
     : String(value)));
 }
 
-function RestartCell({ item, checked, disabled, onToggle }: { item: ImportPlanItem; checked: boolean; disabled: boolean; onToggle: () => void }) {
+function ReviewCell({ item }: { item: ImportPlanItem }) {
   const { t } = useLanguage();
   if (item.action === "skipped") return <Text className="rg-muted">–</Text>;
   if (item.action === "new") return <Text className="rg-muted">{t("nach der Vier-Augen-Freigabe")}</Text>;
-  if (!item.canStartBlocking) return <Text className="rg-muted">{t("keine Änderung am Sperrablauf")}</Text>;
-  return <CheckBox text={t("Jetzt sperren: Sperrschritte direkt starten")} checked={checked} disabled={disabled} onChange={onToggle} />;
+  if (item.reviewAgain) return <Text>{t("Umstufung: erneut zur Vier-Augen-Freigabe")}</Text>;
+  return <Text className="rg-muted">{t("keine Änderung am Sperrablauf")}</Text>;
 }
 
 function countActions(plan: ImportPlanItem[]) {
