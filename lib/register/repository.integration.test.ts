@@ -267,7 +267,7 @@ test("sanction list master data and evidence files for the cloud step", { skip: 
   const load = async () => (await readRegister()).partners.find((p) => p.bpId === bpId)!;
   const file = (fileName: string, data = new Uint8Array([37, 80, 68, 70])) => ({ step: "cloud", fileName, mimeType: "application/pdf", data });
   try {
-    // Beispiel-Listen aus dem Termin mit SAP kommen aus der Migration.
+    // Beispiel-Listen aus der Abstimmung mit SAP kommen aus der Migration.
     assert.equal((await readRegister()).sanctionLists.find((list) => list.code === "CMIC")?.regulator, "US");
     await assert.rejects(changeRegister({ kind: "saveSanctionList", code: " ", name: "x", regulator: "US", description: "" }, maker), /Kürzel/);
     await changeRegister({ kind: "saveSanctionList", code, name: "Integration List", regulator: "US", description: "" }, maker);

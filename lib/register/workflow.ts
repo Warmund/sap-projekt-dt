@@ -125,7 +125,7 @@ export function decide(p: BlockedPartner, decision: ReviewDecision, by: string, 
 
 /**
  * Entscheidungen, nach denen eine Umstufung (neue ETS-Kategorie) den Fall erneut zur Vier-Augen-Freigabe schickt.
- * Laut SAP (Termin 18.12.2026) gilt das bei jeder Umstufung, unabhängig vom Grund. Bei laufender oder
+ * Laut Abstimmung mit SAP am 18.12.2026 gilt das bei jeder Umstufung, unabhängig vom Grund. Bei laufender oder
  * abgeschlossener Sperre wird die Umstufung nur festgehalten, eine Aufhebung der Sperre ist nicht abgebildet.
  */
 export const RESTARTABLE_DECISIONS: readonly Decision[] = ["sanctionedNoBlock", "declined"];
