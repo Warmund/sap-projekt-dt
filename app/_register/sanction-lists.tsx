@@ -4,6 +4,7 @@ import { Button } from "@ui5/webcomponents-react/Button";
 import { Dialog } from "@ui5/webcomponents-react/Dialog";
 import { Input } from "@ui5/webcomponents-react/Input";
 import { Label } from "@ui5/webcomponents-react/Label";
+import { Link } from "@ui5/webcomponents-react/Link";
 import { Table } from "@ui5/webcomponents-react/Table";
 import { TableCell } from "@ui5/webcomponents-react/TableCell";
 import { TableHeaderCell } from "@ui5/webcomponents-react/TableHeaderCell";
@@ -15,9 +16,12 @@ import "@ui5/webcomponents-icons/dist/delete.js";
 import "@ui5/webcomponents-icons/dist/add.js";
 import { currentListings } from "../../lib/register/workflow";
 import { normalizeSanctionList } from "../../lib/register/lists";
+import { listMembersSheet, partnersOnList, partnersSheet, sanctionListsSheet, tenantsSheet } from "../../lib/register/excel";
 import type { SanctionList } from "../../lib/register/types";
 import { useLanguage } from "../language";
 import { useRegister } from "./store";
+import { ExcelButton } from "./excel-button";
+import { presetListFilter } from "./register-list";
 import { Section } from "./ui";
 
 type Draft = Omit<SanctionList, "id"> & { id?: string };
@@ -26,7 +30,7 @@ const EMPTY: Draft = { code: "", name: "", regulator: "", description: "" };
 /** Stammdaten der Sanktionslisten. Bei SAP gut 80 Listen, Änderungen selten (etwa einmal im Quartal). */
 export function RegisterSanctionLists({ canEdit }: { canEdit: boolean }) {
   const { t } = useLanguage();
-  const { sanctionLists, partners, saveSanctionList, deleteSanctionList } = useRegister();
+  const { sanctionLists, partners, saveSanctionList, deleteSanctionList, openRegister } = useRegister();
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,12 +54,17 @@ export function RegisterSanctionLists({ canEdit }: { canEdit: boolean }) {
     setSaving(true);
     try { if (await saveSanctionList(draft)) setDraft(null); } finally { setSaving(false); }
   };
+  const showCustomers = (code: string) => { presetListFilter(code); openRegister("all"); };
   const field = (key: keyof Omit<Draft, "id">) => (event: { target: { value: string } }) => setDraft((d) => d && ({ ...d, [key]: event.target.value }));
 
   return <div className="rg-page">
     <Section title={t("Sanktionslisten ({0})", sanctionLists.length)}
-      sub={t("Listen, gegen die Export Control screent. Beim Kunden wird die Liste über das Kürzel ausgewählt. Neue Listen kommen selten dazu und werden hier von Hand angelegt.")}
-      actions={canEdit && <Button design="Emphasized" icon="add" onClick={() => setDraft({ ...EMPTY })}>{t("Liste anlegen")}</Button>}>
+      sub={t("Listen, gegen die Export Control screent. Beim Kunden wird die Liste über das Kürzel ausgewählt. Neue Listen kommen selten dazu und werden hier von Hand angelegt. Ein Klick auf die Kundenzahl öffnet die gefilterte Kundenübersicht.")}
+      actions={<div className="rg-actions">
+        <ExcelButton fileBase={t("Sanktionslisten")} disabled={!rows.length}
+          build={() => [sanctionListsSheet(rows, partners, t), listMembersSheet(rows, partners, t)]} />
+        {canEdit && <Button design="Emphasized" icon="add" onClick={() => setDraft({ ...EMPTY })}>{t("Liste anlegen")}</Button>}
+      </div>}>
       <Input className="rg-list-search" type="Search" value={query} placeholder={t("Kürzel, Bezeichnung oder Regulator")} accessibleName={t("Sanktionslisten durchsuchen")}
         onInput={(event) => setQuery(event.target.value)} />
       <Table accessibleName={t("Sanktionslisten")} overflowMode="Popin" noDataText={q ? t("Keine Treffer. Ändere den Suchbegriff.") : t("Noch keine Sanktionslisten angelegt.")}
@@ -65,19 +74,23 @@ export function RegisterSanctionLists({ canEdit }: { canEdit: boolean }) {
           <TableHeaderCell importance={3}>{t("Regulator")}</TableHeaderCell>
           <TableHeaderCell importance={1}>{t("Beschreibung")}</TableHeaderCell>
           <TableHeaderCell importance={2} width="6rem">{t("Kunden")}</TableHeaderCell>
-          {canEdit && <TableHeaderCell width="6.5rem"><span className="rg-sr-only">{t("Aktionen")}</span></TableHeaderCell>}
+          <TableHeaderCell width={canEdit ? "9rem" : "3.5rem"}><span className="rg-sr-only">{t("Aktionen")}</span></TableHeaderCell>
         </TableHeaderRow>}>
         {rows.map((list) => <TableRow key={list.id} rowKey={list.id}>
           <TableCell><Text className="rg-strong">{list.code}</Text></TableCell>
           <TableCell><Text>{list.name}</Text></TableCell>
           <TableCell><Text>{list.regulator || t("[nicht gepflegt]")}</Text></TableCell>
           <TableCell><Text>{list.description || "–"}</Text></TableCell>
-          <TableCell><Text>{customers.get(list.code) ?? 0}</Text></TableCell>
-          {canEdit && <TableCell><div className="rg-actions">
-            <Button design="Transparent" icon="edit" tooltip={t("Bearbeiten")} accessibleName={t("{0} bearbeiten", list.code)} onClick={() => setDraft({ ...list })} />
-            {!usedEver.has(list.code) && <Button design="Transparent" icon="delete" disabled={saving} tooltip={t("Löschen")} accessibleName={t("{0} löschen", list.code)}
+          <TableCell>{customers.get(list.code)
+            ? <Link accessibleRole="Button" accessibleName={t("Kunden auf {0} anzeigen", list.code)} onClick={() => showCustomers(list.code)}>{customers.get(list.code)}</Link>
+            : <Text>0</Text>}</TableCell>
+          <TableCell><div className="rg-actions">
+            <ExcelButton compact={t("Kunden auf {0} als Excel exportieren", list.code)} fileBase={`${t("Sanktionsliste")}_${list.code}`} disabled={!customers.get(list.code)}
+              build={() => { const members = partnersOnList(list.code, partners); return [listMembersSheet([list], members, t), partnersSheet(members, t), tenantsSheet(members, t)]; }} />
+            {canEdit && <Button design="Transparent" icon="edit" tooltip={t("Bearbeiten")} accessibleName={t("{0} bearbeiten", list.code)} onClick={() => setDraft({ ...list })} />}
+            {canEdit && !usedEver.has(list.code) && <Button design="Transparent" icon="delete" disabled={saving} tooltip={t("Löschen")} accessibleName={t("{0} löschen", list.code)}
               onClick={() => deleteSanctionList(list.id)} />}
-          </div></TableCell>}
+          </div></TableCell>
         </TableRow>)}
       </Table>
     </Section>

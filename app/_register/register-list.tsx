@@ -37,6 +37,11 @@ export function RegisterList() {
 
 let lastView = { query: "", sort: "date-desc", filters: emptyFilters };
 
+/** Öffnet die Kundenübersicht beim nächsten Aufruf mit Filter auf eine Sanktionsliste, z. B. aus den Listen-Stammdaten. */
+export function presetListFilter(code: string) {
+  lastView = { query: "", sort: lastView.sort, filters: { ...emptyFilters, list: code } };
+}
+
 function RegisterResults() {
   const { t, date, language } = useLanguage();
   const { partners, open, registerFilter, setRegisterFilter } = useRegister();
@@ -100,7 +105,7 @@ function RegisterResults() {
             {registerFilter !== "all" && <Link accessibleRole="Button" onClick={() => setRegisterFilter("all")}>{t("Alle Kunden anzeigen")}</Link>}
           </div>
           <div className="rg-actions">
-          <ExcelButton fileBase={t("Stammdaten")} disabled={!rows.length}
+          <ExcelButton fileBase={filters.list ? `${t("Stammdaten")}_${filters.list}` : t("Stammdaten")} disabled={!rows.length}
             build={() => [partnersSheet(rows, t), tenantsSheet(rows, t), classificationsSheet(rows, t)]} />
           <Label for="register-sort">{t("Sortieren nach")}</Label>
           <Select id="register-sort" accessibleName={t("Sortieren nach")} value={sort} onChange={(e) => setSort(e.target.value)}>

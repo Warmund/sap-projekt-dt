@@ -1,5 +1,16 @@
 # Patchnotes Sanktionsregister
 
+## 21.12.2026: Export je Sanktionsliste
+
+Grundlage: Notizen aus der Abstimmung mit SAP Export Control am 18.12.2026 (Listenzuordnung je Kunde mit Filter und Export nach Liste).
+
+- **Neu: Export aller Listen.** Administration → Sanktionslisten → „Als Excel exportieren“. Die Datei hat zwei Blätter: „Sanktionslisten“ (Kürzel, Bezeichnung, Regulator, Beschreibung, Zahl der Kunden) und „Kunden je Liste“ (eine Zeile je Liste und Kunde mit ETS, Referenz, „Auf der Liste seit“, GTS-Sperre und Status). Ist die Suche gefüllt, werden nur die gefundenen Listen exportiert.
+- **Neu: Export einer Liste.** In jeder Zeile lädt das Excel-Symbol die Kunden genau dieser Liste herunter (Blätter „Kunden je Liste“, „Stammdaten“ und, falls vorhanden, „Cloud-Tenants“), z. B. `Sanktionsliste_CMIC_2026-12-21.xlsx`. Listen ohne Kunden haben das Symbol ausgegraut.
+- **Neu: Kunden einer Liste anzeigen.** Ein Klick auf die Kundenzahl öffnet das Register mit Filter auf diese Liste.
+- **Geändert:** Der Export im Register nimmt wie bisher die gefilterte Auswahl. Ist nach einer Liste gefiltert, steht sie im Dateinamen (`Stammdaten_CMIC_….xlsx`).
+- **Hinweis:** Es zählen nur Kunden, die aktuell auf der Liste stehen. Wer von einer Liste genommen wurde, erscheint dort nicht mehr; der Verlauf bleibt im Blatt „Einstufungsverlauf“ des Register-Exports.
+- **Technisch:** keine Migration. Unit-Tests für die neuen Excel-Blätter.
+
 ## 21.12.2026: I7P Control Table Board als Aufgabe der SCG
 
 Grundlage: Notizen aus der Abstimmung mit SAP Export Control am 18.12.2026. Die I7P Control Table wird in der Realität von Hand gepflegt.

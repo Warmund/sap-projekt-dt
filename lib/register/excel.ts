@@ -1,6 +1,6 @@
 // Excel-Export der Stammdaten, unabhängig von React. Die Bausteine liefern Tabellenblätter, der Browser-Teil lädt sie herunter.
-import type { BlockedPartner, CountryContact } from "./types";
-import { classificationHistory, etsCategories, formatDate, formatDateTime, overallStatus } from "./workflow";
+import type { BlockedPartner, CountryContact, SanctionList } from "./types";
+import { classificationHistory, currentListings, etsCategories, formatDate, formatDateTime, overallStatus } from "./workflow";
 
 type Translator = (message: string, ...args: (string | number | undefined)[]) => string;
 export type Cell = { value: string | number | boolean | Date; type?: StringConstructor | NumberConstructor | BooleanConstructor | DateConstructor; fontWeight?: "bold"; format?: string; wrap?: boolean; align?: "left" } | null;
@@ -57,6 +57,32 @@ export function classificationsSheet(partners: BlockedPartner[], t: Translator):
   ]));
   return sheet(t("Einstufungsverlauf"), [t("Geschäftspartner"), t("BP-ID (GTS)"), t("Zeitpunkt"), t("Sanktionsliste"), t("ETS vorher"), t("ETS neu"), t("Quelle"), t("Referenz"), t("Erfasst von"), t("Kommentar")],
     rows, [32, 12, 17, 26, 10, 10, 30, 16, 22, 40]);
+}
+
+/** Blatt "Sanktionslisten": Stammdaten der Listen mit der Zahl der Kunden, die aktuell darauf stehen. */
+export function sanctionListsSheet(lists: SanctionList[], partners: BlockedPartner[], t: Translator): Sheet {
+  const rows = lists.map((list): Cell[] => [
+    text(list.code), text(list.name), text(list.regulator), text(list.description),
+    { value: partnersOnList(list.code, partners).length, type: Number },
+  ]);
+  return sheet(t("Sanktionslisten"), [t("Kürzel"), t("Bezeichnung"), t("Regulator"), t("Beschreibung"), t("Kunden")], rows, [14, 40, 16, 50, 9]);
+}
+
+/** Blatt "Kunden je Liste": eine Zeile je Liste und Kunde, der aktuell auf dieser Liste steht. ETS und Referenz gelten für diese Liste. */
+export function listMembersSheet(lists: SanctionList[], partners: BlockedPartner[], t: Translator): Sheet {
+  const rows = lists.flatMap((list) => partners.flatMap((p) => currentListings(p).filter((listing) => listing.list === list.code).map((listing): Cell[] => [
+    text(list.code), text(list.name), text(list.regulator), text(p.name), text(p.bpId), text(p.erpId), text(t(p.country)),
+    text(listing.ets), text(listing.reference), calendarDate(listing.since), calendarDate(p.gtsBlockedAt), text(t(overallStatus(p))),
+  ])));
+  return sheet(t("Kunden je Liste"), [
+    t("Kürzel"), t("Bezeichnung"), t("Regulator"), t("Geschäftspartner"), t("BP-ID (GTS)"), t("ERP-ID"), t("Land"),
+    "ETS", t("Referenz auf Listeneintrag"), t("Auf der Liste seit"), t("GTS-Sperre"), t("Status"),
+  ], rows, [14, 34, 14, 32, 12, 12, 18, 8, 24, 16, 13, 24]);
+}
+
+/** Kunden, die aktuell auf der Liste mit diesem Kürzel stehen. */
+export function partnersOnList(code: string, partners: BlockedPartner[]) {
+  return partners.filter((p) => currentListings(p).some((listing) => listing.list === code));
 }
 
 /** Blatt "Länder-Kontakte". */

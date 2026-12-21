@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { unzipSync, strFromU8 } from "fflate";
 import writeXlsxFile from "write-excel-file/universal";
-import { contactsSheet, exportFileName, partnersSheet, tenantsSheet } from "./excel";
-import type { BlockedPartner } from "./types";
+import { contactsSheet, exportFileName, listMembersSheet, partnersOnList, partnersSheet, sanctionListsSheet, tenantsSheet } from "./excel";
+import type { BlockedPartner, SanctionList } from "./types";
 
 const t = (message: string) => message;
 const partner: BlockedPartner = {
@@ -39,4 +39,30 @@ test("tenants sheet is omitted when nobody has tenants, empty contacts still pro
 test("file names carry the Berlin date and no unsafe characters", () => {
   assert.equal(exportFileName("Stammdaten_0002", new Date("2026-11-20T23:30:00Z")), "Stammdaten_0002_2026-11-21.xlsx");
   assert.equal(exportFileName("a/b: c"), exportFileName("a_b_c"));
+});
+
+const lists: SanctionList[] = [
+  { id: "l1", code: "EU", name: "EU-Sanktionsliste", regulator: "EU", description: "" },
+  { id: "l2", code: "OFAC", name: "SDN List", regulator: "US", description: "" },
+  { id: "l3", code: "CMIC", name: "Chinese Military Industrial Complex", regulator: "US", description: "" },
+];
+const other: BlockedPartner = { ...partner, id: "2", bpId: "0003", name: "Nur EU AG", sanctionsList: "EU", sanctionsLists: ["EU"] };
+
+test("export by list: one row per list and customer currently on it, counts match", () => {
+  assert.deepEqual(partnersOnList("EU", [partner, other]).map((p) => p.id), ["1", "2"]);
+  assert.deepEqual(partnersOnList("OFAC", [partner, other]).map((p) => p.id), ["1"]);
+  assert.deepEqual(partnersOnList("CMIC", [partner, other]), []);
+
+  const members = listMembersSheet(lists, [partner, other], t);
+  const pairs = members.data.slice(1).map((row) => `${row[0]?.value}:${row[4]?.value}`);
+  assert.deepEqual(pairs, ["EU:0002", "EU:0003", "OFAC:0002"], "CMIC has no customers, so no rows");
+
+  const overview = sanctionListsSheet(lists, [partner, other], t);
+  assert.deepEqual(overview.data.slice(1).map((row) => row[4]?.value), [2, 1, 0]);
+});
+
+test("a customer removed from a list no longer appears in that list's export", () => {
+  const removed: BlockedPartner = { ...partner, sanctionsList: "EU", sanctionsLists: ["EU"] };
+  assert.deepEqual(partnersOnList("OFAC", [removed]), []);
+  assert.equal(listMembersSheet(lists.slice(1, 2), [removed], t).data.length, 1, "header only");
 });
