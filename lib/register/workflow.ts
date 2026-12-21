@@ -4,7 +4,7 @@ import type { BlockedPartner, Classification, Decision, EtsCategory, Listing, Ov
 export const STEP_DEFS: Record<StepKey, { label: string; system: string; team: string; doneText: string; runningText: string; note?: string }> = {
   suser: { label: "S-User sperren", system: "W7", team: "Embargo-Team", doneText: "S-User-Sperre durch Embargo-Team bestätigt", runningText: "E-Mail an das Embargo-Team senden, danach Sperre bestätigen", note: "Läuft parallel zu den anderen Sperrschritten." },
   ticketsShn: { label: "Offene Support-Tickets in ServiceNow schließen", system: "ServiceNow", team: "Support", doneText: "Ticketprüfung abgeschlossen und SHN aktiviert", runningText: "Offene Support-Tickets in ServiceNow schließen, danach SHN aktivieren", note: "SHN auch aktivieren, wenn keine Tickets offen sind." },
-  rcsc: { label: "I7P Control Table Board", system: "RCSC", team: "Remote-Support", doneText: "I7P Control Table Board bearbeitet", runningText: "I7P Control Table Board bearbeiten" },
+  rcsc: { label: "I7P Control Table Board", system: "RCSC", team: "Partner Teams", doneText: "I7P Control Table Board gepflegt", runningText: "I7P Control Table Board in RCSC von Hand pflegen" },
   scg: { label: "SCG", system: "Partner Teams", team: "Partner Teams", doneText: "SCG bestätigt", runningText: "SCG manuell bearbeiten" },
   cloud: { label: "Cloud-Sperre je LoB", system: "Ticket je Line of Business", team: "Partner Teams", doneText: "Alle Tenants gesperrt", runningText: "Tenants werden von den LoBs gesperrt" },
   notify: { label: "Benachrichtigung", system: "E-Mail", team: "Export Control", doneText: "E-Mail-Versand bestätigt", runningText: "E-Mail unter „Benachrichtigungen“ vorbereiten" },
@@ -12,9 +12,13 @@ export const STEP_DEFS: Record<StepKey, { label: string; system: string; team: s
   bcp: { label: "BCP-Ticket", system: "BCP", team: "Partner Teams", doneText: "BCP-Ticket bestätigt", runningText: "BCP-Ticket bearbeiten" },
 };
 
-export const STEP_ORDER: readonly StepKey[] = ["suser", "ticketsShn", "rcsc", "notify", "scg", "cloud"];
+export const STEP_ORDER: readonly StepKey[] = ["suser", "ticketsShn", "notify", "scg", "cloud"];
 
-export const SCG_STEPS = ["irdp", "bcp"] as const;
+/**
+ * Aufgaben der SCG, parallel und je einzeln zu bestätigen. Die I7P Control Table wird laut Abstimmung mit SAP
+ * am 18.12.2026 in der Realität ebenfalls von Hand gepflegt und gehört deshalb hierher (vorher eigener, automatischer Schritt).
+ */
+export const SCG_STEPS = ["irdp", "bcp", "rcsc"] as const;
 /** Manuelle Schritte der Partner Teams (Aufgabenansicht). */
 export const MANUAL_STEPS = ["scg", "cloud"] as const;
 /** Manuelle Schritte, die Export Control selbst bestätigt (nach E-Mail an das zuständige Team). */

@@ -4,17 +4,17 @@ import { canMutateRegister, workspaceRole } from "../roles";
 import type { RegisterCommand } from "./repository";
 import { MOCK_PARTNERS, mockContacts } from "./mock-data";
 
-test("only Export Kontrolle can edit the workspace and SCG can confirm only IRDP and BCP", () => {
+test("only Export Kontrolle can edit the workspace and SCG can confirm only IRDP, BCP and I7P", () => {
   const record = { id: "partner", version: 1 };
   const allowedForScg: RegisterCommand[] = [
     { kind: "complete", ...record, step: "irdp" },
     { kind: "complete", ...record, step: "bcp" },
+    { kind: "complete", ...record, step: "rcsc" },
   ];
   const adminOnly: RegisterCommand[] = [
     { kind: "complete", ...record, step: "scg" },
     { kind: "complete", ...record, step: "cloud" },
     { kind: "complete", ...record, step: "notify" },
-    { kind: "complete", ...record, step: "rcsc" },
     { kind: "decide", ...record, decision: "approved", comment: "" },
     { kind: "migrate", ...record, comment: "" },
     { kind: "reclassify", ...record, list: "EU", ets: "ETS4", comment: "" },

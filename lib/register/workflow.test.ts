@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MOCK_PARTNERS } from "./mock-data";
 import { approvalRecipients, completionMail, completionRecipients, embargoMail, mailtoHref, EMBARGO_TEAM_EMAIL } from "./mail";
-import { classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, REVIEW_AGAIN_TEXT, stepStatuses } from "./workflow";
+import { AUTO_RESULT, classify, classificationHistory, completeStep, completedAt, COMPLETED_TEXT, CSV_LIST_PLACEHOLDER, currentListings, decide, etsCategories, migrate, notificationPending, overallStatus, removeListing, isManualStep, REVIEW_AGAIN_TEXT, SCG_STEPS, STEP_ORDER, stepStatuses } from "./workflow";
 import { EXTERNAL_LISTS, classifyFromList, listLabel, listNameProblem, looksLikeEtsCategory, normalizeSanctionList, planListImport, SAP_EXAMPLE_LISTS } from "./lists";
 import { dashboardSummary, matchesRegisterFilter } from "./dashboard";
 import type { BlockedPartner } from "./types";
@@ -139,9 +139,32 @@ test("a reclassification sends sanctioned-without-block and declined cases back 
   assert.equal(classify(decide(base, "approved", "R", "", now), { list: "UK-Liste", ets: "ETS4", by: "EC", source: "Manuell" }, now).decision, "approved");
 });
 
+test("the I7P Control Table is a manual SCG task in step 7, next to IRDP and BCP", () => {
+  assert.deepEqual([...SCG_STEPS], ["irdp", "bcp", "rcsc"]);
+  assert.ok(!STEP_ORDER.includes("rcsc"), "no longer a step of its own");
+  assert.equal(isManualStep("rcsc"), true);
+  let p = decide({ ...base, cloudCustomer: true }, "approved", "Reviewer", "", now);
+  assert.equal(p.completed.rcsc, undefined, "no automatic completion after approval");
+  assert.equal(stepStatuses(p, now).rcsc, "running");
+  for (const step of ["irdp", "bcp"] as const) p = completeStep(p, step, "SCG", undefined, now);
+  assert.equal(stepStatuses(p, now).scg, "running", "SCG waits for I7P as well");
+  assert.equal(stepStatuses(p, now).cloud, "waiting");
+  p = completeStep(p, "rcsc", "SCG", undefined, now);
+  assert.equal(p.completed.rcsc?.result, "I7P Control Table Board gepflegt");
+  assert.equal(stepStatuses(p, now).scg, "done");
+  assert.equal(stepStatuses(p, now).cloud, "running");
+  // Ältere Fälle: automatischer Abschluss aus der Zeit vor dem 18.12. bleibt gültig.
+  const legacy = { ...decide(base, "approved", "Reviewer", "", now), completed: { rcsc: { at: now.toISOString(), by: "System", result: AUTO_RESULT } } };
+  assert.equal(stepStatuses(legacy, now).rcsc, "done");
+});
+
 test("the last completed step closes the block and records it (BL-034)", () => {
   let p = decide({ ...base, cloudCustomer: false }, "approved", "Reviewer", "", now);
   for (const step of ["suser", "irdp", "bcp", "notify"] as const) p = completeStep(p, step, "Team", undefined, now);
+  // I7P gehört seit 18.12.2026 zur SCG und wird von Hand bestätigt; vorher bleibt die Sperre offen.
+  assert.equal(overallStatus(p, now), "Sperrschritte laufen");
+  assert.equal(stepStatuses(p, now).scg, "running");
+  p = completeStep(p, "rcsc", "Team", undefined, now);
   assert.equal(overallStatus(p, now), "Abgeschlossen");
   assert.equal(p.audit.at(-1)!.text, COMPLETED_TEXT);
   assert.equal(p.audit.filter((entry) => entry.text === COMPLETED_TEXT).length, 1);

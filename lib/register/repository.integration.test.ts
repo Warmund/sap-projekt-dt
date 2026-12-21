@@ -38,10 +38,11 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     p = (await readRegister()).partners.find((p) => p.bpId === bpId)!;
     assert.equal(p.completed.suser, undefined);
     assert.equal(p.completed.ticketsShn?.by, "System");
-    await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "rcsc" }, reviewer), /noch nicht freigegeben/);
+    // I7P ist seit 18.12.2026 eine Aufgabe der SCG und wird nach der Freigabe nicht mehr automatisch erledigt.
+    assert.equal(p.completed.rcsc, undefined);
     assert.deepEqual(stepStatuses(p), {
-      suser: "running", ticketsShn: "done", rcsc: "done", notify: "done",
-      irdp: "running", bcp: "running", scg: "running", cloud: "waiting",
+      suser: "running", ticketsShn: "done", notify: "done",
+      irdp: "running", bcp: "running", rcsc: "running", scg: "running", cloud: "waiting",
     });
     assert.equal(p.completed.bcp, undefined);
     await db.registerStep.create({ data: { partnerId: p.id, key: "bcp", at: new Date(), by: "System", result: AUTO_RESULT } });
@@ -74,10 +75,14 @@ test("persistent lifecycle: two-person review, ordering, stale writes, audit, mi
     await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "irdp" }, reviewer);
     p = (await readRegister()).partners.find((partner) => partner.bpId === bpId)!;
     assert.equal(p.completed.irdp?.by, reviewer.name);
+    assert.equal(stepStatuses(p).scg, "running", "SCG waits for the I7P Control Table");
+    await changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "rcsc" }, reviewer);
+    p = (await readRegister()).partners.find((partner) => partner.bpId === bpId)!;
+    assert.equal(p.completed.rcsc?.by, reviewer.name);
     assert.equal(stepStatuses(p).scg, "done");
     assert.equal(stepStatuses(p).cloud, "running");
     await assert.rejects(changeRegister({ kind: "complete", id: p.id, version: p.version!, step: "cloud" }, reviewer), /Cloud-Tenants fehlen/);
-    assert.equal(p.audit.length, 7);
+    assert.equal(p.audit.length, 8);
     assert.equal(p.decision, "approved");
     const tenant = { lob: "Test LoB", product: "Test Product", tenantId: "test-tenant", ticket: "test-ticket" };
     await changeRegister({ kind: "addTenant", id: p.id, version: p.version!, tenant: { ...tenant, tenantId: "wrong-tenant" } }, reviewer);
@@ -291,7 +296,7 @@ test("sanction list master data and evidence files for the cloud step", { skip: 
     await assert.rejects(addAttachment({ partnerId: p.id, ...file("ticket.pdf") }, maker), /erst möglich/);
     await changeRegister({ kind: "decide", id: p.id, version: p.version!, decision: "approved", comment: "" }, reviewer);
     p = await load();
-    for (const step of ["irdp", "bcp"] as const) { await changeRegister({ kind: "complete", id: p.id, version: p.version!, step }, reviewer); p = await load(); }
+    for (const step of ["irdp", "bcp", "rcsc"] as const) { await changeRegister({ kind: "complete", id: p.id, version: p.version!, step }, reviewer); p = await load(); }
     assert.equal(stepStatuses(p).cloud, "running");
     await assert.rejects(addAttachment({ partnerId: p.id, ...file("ticket.pdf"), step: "suser" }, maker), /kein Nachweis/);
     await assert.rejects(addAttachment({ partnerId: p.id, ...file("tool.exe") }, maker), /Dateityp/);

@@ -28,6 +28,7 @@ function partnerView(p: PartnerRow): BlockedPartner {
     completed: Object.fromEntries(p.steps.flatMap(({ key, at, by, result }) => {
       if (key === "tickets" || key === "remote" || key === "serviceNow" || key === "scg") return [];
       if ((key === "irdp" || key === "bcp") && (result === AUTO_RESULT || result.startsWith("SIMULIERT: "))) return [];
+      // I7P lief bis 18.12.2026 automatisch; diese Rückmeldungen bleiben gültig, neue Fälle bestätigt die SCG von Hand.
       if (key === "notify" && result.startsWith("SIMULIERT: ")) return [];
       return [[key, { at: at.toISOString(), by, result }]];
     })),
