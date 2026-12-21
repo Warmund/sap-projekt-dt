@@ -1,5 +1,15 @@
 # Patchnotes Sanktionsregister
 
+## 21.12.2026: I7P Control Table Board als Aufgabe der SCG
+
+Grundlage: Notizen aus der Abstimmung mit SAP Export Control am 18.12.2026. Die I7P Control Table wird in der Realität von Hand gepflegt.
+
+- **Geändert:** Das I7P Control Table Board (RCSC) ist kein eigener, automatisch erledigter Schritt mehr. Es gehört jetzt zur SCG, neben IRDP-Flag und BCP-Ticket, und wird wie diese einzeln bestätigt.
+- **Sperrablauf:** Kunde öffnen → Tab Sperrablauf. Die Schritte heißen jetzt 3 S-User, 4 ServiceNow/SHN, 5 Benachrichtigung, 6 SCG (IRDP-Flag, BCP-Ticket, I7P Control Table Board), 7 Cloud-Sperre je LoB. SCG ist erst erledigt, wenn alle drei bestätigt sind; erst danach startet die Cloud-Sperre.
+- **Partner Teams:** Unter „SCG“ erscheint je Kunde zusätzlich die Aufgabe „I7P Control Table Board in RCSC von Hand pflegen“. Die Gruppe SCG darf sie bestätigen.
+- **Bestehende Fälle:** Wo I7P vor dieser Änderung automatisch abgeschlossen wurde, bleibt die Rückmeldung gültig. Neu freigegebene Fälle bestätigt die SCG von Hand.
+- **Technisch:** keine Datenbank-Migration (der Schrittschlüssel `rcsc` bleibt). Unit- und Integrationstests angepasst.
+
 ## 18.12.2026: SAP-Feedback zu Sanktionslisten, Einstufung und Cloud-Nachweisen
 
 Grundlage: Notizen aus der Abstimmung mit SAP Export Control am 18.12.2026.
