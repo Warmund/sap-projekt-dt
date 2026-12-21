@@ -490,6 +490,8 @@ const english: Record<string, string> = {
   "SHN auch aktivieren, wenn keine Tickets offen sind.": "Enable SHN even if there are no open tickets.",
   "I7P Control Table Board bearbeitet": "I7P Control Table Board updated",
   "I7P Control Table Board bearbeiten": "Update the I7P Control Table Board",
+  "I7P Control Table Board gepflegt": "I7P Control Table Board maintained",
+  "I7P Control Table Board in RCSC von Hand pflegen": "Maintain the I7P Control Table Board in RCSC manually",
   "IRDP-Flag setzen": "Set IRDP flag",
   "IRDP-Flag gesetzt": "IRDP flag set",
   "IRDP-Flag im Launchpad setzen": "Set the IRDP flag in Launchpad",
